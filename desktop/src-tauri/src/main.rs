@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use clipnest::{embedding, history, memory};
+mod editor;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod native;
@@ -10,6 +11,7 @@ mod native;
 #[path = "linux.rs"]
 mod native;
 mod semantic;
+use editor::Capture;
 use history::{Content, Entry, History};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
@@ -24,6 +26,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 #[derive(Default, Serialize, Deserialize)]
 struct Preferences {
     restore: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    quick_copy: bool,
 }
 impl Preferences {
     fn load(path: &std::path::Path) -> Self {
@@ -47,7 +51,8 @@ struct Model {
     root: Option<PathBuf>,
     installing: bool,
     demo: bool,
-    busy: bool,
+    capture: Capture,
+    edit_id: u64,
     notice: String,
     conflict: String,
 }
@@ -104,6 +109,8 @@ struct Snapshot {
     server: Option<PathBuf>,
     recording: bool,
     remember: bool,
+    edit_after_capture: bool,
+    editing: Option<editor::Draft>,
     login: bool,
     notice: String,
     conflict: String,
@@ -134,6 +141,8 @@ fn snapshot(app: AppHandle) -> Snapshot {
             .filter(|p| p.is_file()),
         recording: m.history.seen.is_some(),
         remember: m.prefs.restore.is_some(),
+        edit_after_capture: !m.prefs.quick_copy,
+        editing: m.capture.draft().cloned(),
         login: !m.demo && app.autolaunch().is_enabled().unwrap_or(false),
         notice: m.notice.clone(),
         conflict: m.conflict.clone(),
@@ -208,7 +217,10 @@ fn hide(app: &AppHandle) {
     }
 }
 fn panel(app: &AppHandle) {
-    if app.state::<Shared>().lock().unwrap().busy {
+    if matches!(
+        app.state::<Shared>().lock().unwrap().capture,
+        Capture::Selecting
+    ) {
         return;
     }
     if app
@@ -221,43 +233,53 @@ fn panel(app: &AppHandle) {
     }
 }
 fn capture(app: &AppHandle) {
-    {
+    let demo = {
         let state = app.state::<Shared>();
         let mut m = state.lock().unwrap();
-        if m.busy || m.demo {
-            return;
+        match m.capture {
+            Capture::Selecting => return,
+            Capture::Editing(_) => {
+                drop(m);
+                show(app);
+                return;
+            }
+            Capture::Idle => {}
         }
-        m.busy = true;
+        m.capture = Capture::Selecting;
         m.notice.clear();
+        m.demo
+    };
+    if !demo {
+        hide(app);
+        #[cfg(target_os = "macos")]
+        let _ = app.show();
     }
-    hide(app);
-    #[cfg(target_os = "macos")]
-    let _ = app.show();
     let app = app.clone();
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(100));
-        let shot = native::capture();
-        let result = || -> Result<(), String> {
-            let state = app.state::<Shared>();
-            let mut m = state.lock().unwrap();
-            m.busy = false;
-            if let Some(data) = shot? {
-                let content = Content::Png(data);
-                if !content.valid() {
-                    return Err("图片过大，请缩小选区".into());
-                }
-                m.write(&content)?;
-                m.history.insert(content, true)?;
-            }
-            Ok(())
+        let result = if demo {
+            Ok(Some(include_bytes!("../fixtures/sample.png").to_vec()))
+        } else {
+            thread::sleep(Duration::from_millis(100));
+            native::capture()
         };
-        if let Err(e) = result() {
-            app.state::<Shared>().lock().unwrap().notice = e;
-            show(&app)
+        let state = app.state::<Shared>();
+        let mut m = state.lock().unwrap();
+        m.capture = Capture::Idle;
+        if let Err(e) = result.and_then(|shot| match shot {
+            Some(data) => m.receive_shot(Content::Png(data)),
+            None => Ok(()),
+        }) {
+            m.notice = e;
+        }
+        let reveal = m.capture.draft().is_some() || !m.notice.is_empty();
+        drop(m);
+        if reveal {
+            show(&app);
         }
         update(&app);
     });
 }
+
 #[tauri::command]
 fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> Result<(), String> {
     match op.as_str() {
@@ -281,6 +303,16 @@ fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> 
     m.notice.clear();
     match op.as_str() {
         "toggle" => m.toggle()?,
+        "edit" => m.edit_history(id.ok_or("缺少记录 ID")?)?,
+        "cancel_edit" => m.cancel_edit(id.ok_or("缺少编辑编号")?)?,
+        "edit_after_capture" => {
+            let prev = m.prefs.quick_copy;
+            m.prefs.quick_copy = !value.ok_or("缺少截图设置")?;
+            if let Err(e) = m.save() {
+                m.prefs.quick_copy = prev;
+                return Err(e);
+            }
+        }
         "persist" => {
             if m.installing {
                 return Err("请等待模型加载".into());
@@ -419,6 +451,8 @@ fn main() {
             snapshot,
             perform,
             preview,
+            editor::edit_source,
+            editor::commit_edit,
             semantic::ranked
         ])
         .setup(move |app| {
@@ -564,7 +598,17 @@ fn main() {
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = w.hide();
+                if w.state::<Shared>()
+                    .lock()
+                    .unwrap()
+                    .capture
+                    .draft()
+                    .is_some()
+                {
+                    let _ = w.emit("close-editor", ());
+                } else {
+                    let _ = w.hide();
+                }
             }
         })
         .run(tauri::generate_context!())
