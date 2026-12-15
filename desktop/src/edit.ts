@@ -6,7 +6,7 @@ export type Edit =
   | { tool: "cover"; area: Area }
   | ({ tool: "pen"; points: Point[] } & Ink)
   | ({ tool: "arrow" | "rect" | "ellipse"; start: Point; end: Point } & Ink)
-  | ({ tool: "text"; at: Point; text: string } & Ink);
+  | ({ tool: "text"; at: Point; text: string; area: Area } & Ink);
 export type Tool = Edit["tool"];
 type History = { done: Edit[]; undone: Edit[] };
 export const initial: History = { done: [], undone: [] };

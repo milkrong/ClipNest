@@ -14,6 +14,7 @@ import {
   Sparkles,
   Share2,
   Scan,
+  Pencil,
   Settings,
   ArrowLeft,
   Search,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import { Category, Entry, filter, labels, selected, Snapshot } from "./search";
 import "./style.css";
+import { Editor } from "./Editor";
 import { MemorySettings } from "./MemorySettings";
 const time = (n: number) =>
   new Date(n).toLocaleTimeString("zh-CN", {
@@ -68,7 +70,7 @@ function App() {
   const [useAI, setUseAI] = useState(true);
   const [rank, setRank] = useState<{ query: string; ids: number[] }>();
   const ai = !!data?.semantic && useAI;
-  const liveQuery = ai && page === "list" ? query.trim() : "";
+  const liveQuery = ai && !data?.editing && page === "list" ? query.trim() : "";
   const sharing = data?.items.find((e) => e.id === grant);
   const back = page === "clear" || page === "storage" ? "settings" : "list";
   useEffect(() => {
@@ -156,13 +158,13 @@ function App() {
   }
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest" });
-  }, [entry?.id, page]);
+  }, [entry?.id, page, data?.editing?.id]);
   useEffect(() => {
     if (page === "list") search.current?.focus();
-  }, [page, !!data]);
+  }, [page, !!data, data?.editing?.id]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (data?.editing || e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.preventDefault();
         if (page !== "list") {
@@ -196,9 +198,26 @@ function App() {
     return () => document.removeEventListener("keydown", key);
   });
   if (!data) return <div className="empty">{error || "正在打开拾片…"}</div>;
+  if (data.editing)
+    return (
+      <Editor
+        key={data.editing.id}
+        id={data.editing.id}
+        recording={data.recording}
+        demo={data.demo}
+        onExit={(copied) => {
+          if (copied) reset();
+          void load();
+        }}
+      />
+    );
   const mod = data.mac ? "⌃⌥" : "Ctrl+Alt+";
   const paste = data.mac ? "⌘V" : "Ctrl+V";
-  const setting = (key: "login" | "remember", title: string, desc: string) => (
+  const setting = (
+    key: "login" | "remember" | "edit_after_capture",
+    title: string,
+    desc: string,
+  ) => (
     <label className="setting">
       <div>
         <b>{title}</b>
@@ -269,8 +288,9 @@ function App() {
             {demo}
             <button
               className="capture"
-              disabled={data.demo}
-              title={data.demo ? "演示模式下无法截图" : "选区截图 " + mod + "A"}
+              title={
+                data.demo ? "使用示例图片模拟截图" : "选区截图 " + mod + "A"
+              }
               onClick={() => act("capture")}
             >
               <Scan />
@@ -505,6 +525,16 @@ function App() {
               <span className="spacer" />
               {entry && (
                 <>
+                  {entry.kind !== "text" && (
+                    <button
+                      className="edit-image"
+                      title="编辑图片"
+                      onClick={() => act("edit", entry.id)}
+                    >
+                      <Pencil />
+                      编辑
+                    </button>
+                  )}
                   {entry.kind !== "text" && text && (
                     <button
                       className="extract"
@@ -543,6 +573,11 @@ function App() {
             data.remember && data.recording
               ? "下次启动会自动记录新复制的图文。"
               : "只记住开启或暂停，关闭此项后下次启动默认暂停。",
+          )}
+          {setting(
+            "edit_after_capture",
+            "截图后打开编辑器",
+            "确认后才复制和记录。关闭后截图直接复制。",
           )}
           <MemorySettings
             data={data}

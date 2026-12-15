@@ -17,8 +17,23 @@ function mark(ctx: CanvasRenderingContext2D, edit: Edit) {
     ctx.textBaseline = "top";
     ctx.strokeStyle = edit.color === "#ffffff" ? "#18212ac9" : "#ffffffdf";
     ctx.lineWidth = Math.max(1, edit.size / 10);
-    ctx.strokeText(edit.text, edit.at.x, edit.at.y);
-    ctx.fillText(edit.text, edit.at.x, edit.at.y);
+    const { x, y, width, height } = edit.area;
+    const inset = Math.min(ctx.lineWidth, width / 4, height / 4);
+    const limit = width - inset * 2;
+    const measured = ctx.measureText(edit.text);
+    const left = Math.max(
+      x + inset,
+      Math.min(edit.at.x, x + width - measured.width - inset),
+    );
+    const top = Math.max(
+      y + inset,
+      Math.min(
+        edit.at.y,
+        y + height - measured.actualBoundingBoxDescent - inset,
+      ),
+    );
+    ctx.strokeText(edit.text, left, top, limit);
+    ctx.fillText(edit.text, left, top, limit);
     return;
   }
   if (edit.tool === "pen") {

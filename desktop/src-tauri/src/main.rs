@@ -78,6 +78,12 @@ impl Model {
     }
     fn write(&mut self, value: &Content) -> Result<(), String> {
         if self.demo {
+            #[cfg(all(feature = "smoke", target_os = "macos", not(test)))]
+            {
+                assert!(native::write(value));
+                assert_eq!(native::read().as_ref(), Some(value));
+                println!("PASS: confirmed edit matches private pasteboard");
+            }
             return Ok(());
         }
         if !native::write(value) {
@@ -439,8 +445,11 @@ fn workers(app: AppHandle) {
 fn main() {
     let demo = std::env::args().any(|a| a == "--demo");
     let login = std::env::args().any(|a| a == "--login");
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+    let mut builder = tauri::Builder::default();
+    if !demo {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    }
+    builder
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .arg("--login")
@@ -513,18 +522,19 @@ fn main() {
             app.manage(embedding::Cache::default());
             semantic::worker(app.handle().clone());
             for (key, shot) in [("Control+Alt+A", true), ("Control+Alt+V", false)] {
-                if app
-                    .global_shortcut()
-                    .on_shortcut(key, move |a, _, e| {
-                        if e.state == ShortcutState::Pressed {
-                            if shot {
-                                capture(a)
-                            } else {
-                                panel(a)
+                if !demo
+                    && app
+                        .global_shortcut()
+                        .on_shortcut(key, move |a, _, e| {
+                            if e.state == ShortcutState::Pressed {
+                                if shot {
+                                    capture(a)
+                                } else {
+                                    panel(a)
+                                }
                             }
-                        }
-                    })
-                    .is_err()
+                        })
+                        .is_err()
                 {
                     app.state::<Shared>()
                         .lock()

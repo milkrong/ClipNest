@@ -22,6 +22,8 @@ export type Snapshot = {
   login: boolean;
   remember: boolean;
   recording: boolean;
+  edit_after_capture: boolean;
+  editing: { id: number; from_history: boolean } | null;
   mac: boolean;
   demo: boolean;
   notice: string;
