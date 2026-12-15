@@ -132,7 +132,24 @@ struct Clip: Identifiable {
 @MainActor
 final class History: ObservableObject {
   @Published private(set) var clips: [Clip] = []
-  @Published private(set) var recording = false
+  // A missing value disables restoration. False explicitly remembers a pause.
+  private static let recordingKey = "rememberedRecording"
+  private let defaults: UserDefaults?
+  @Published private(set) var recording = false {
+    didSet { saveRecording() }
+  }
+  @Published var rememberRecording = false {
+    didSet { saveRecording() }
+  }
+
+  private func saveRecording() {
+    if rememberRecording {
+      defaults?.set(recording, forKey: Self.recordingKey)
+    } else {
+      defaults?.removeObject(forKey: Self.recordingKey)
+    }
+  }
+
   @Published var confirming = false
   @Published var query = ""
   @Published var category = Category.all
@@ -145,12 +162,21 @@ final class History: ObservableObject {
   private let queue = OperationQueue()
   private var jobs: [UUID: Operation] = [:]
 
-  init(board: NSPasteboard, limit: Int = 50, budget: Int = 64 << 20) {
+  init(board: NSPasteboard, limit: Int = 50, budget: Int = 64 << 20, defaults: UserDefaults? = nil)
+  {
+    self.defaults = defaults
     self.board = board
     self.limit = limit
     self.budget = budget
     queue.maxConcurrentOperationCount = 1
     queue.qualityOfService = .utility
+    if let previous = defaults?.object(forKey: Self.recordingKey) as? Bool {
+      rememberRecording = true
+      if previous {
+        toggle()
+        if !recording { saveRecording() }
+      }
+    }
   }
 
   var results: [Clip] { clips.filter { $0.matches(query, category) } }

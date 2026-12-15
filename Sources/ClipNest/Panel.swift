@@ -24,6 +24,7 @@ private struct Picture: View {
 
 struct HistoryPanel: View {
   @ObservedObject var history: History
+  @ObservedObject var startup: Startup
   var capture: () -> Void
   var choose: (Payload) -> Void
   var close: () -> Void
@@ -31,6 +32,14 @@ struct HistoryPanel: View {
   @FocusState private var focused: Bool
 
   var body: some View {
+    if startup.showing {
+      StartupView(startup: startup, history: history)
+    } else {
+      historyView
+    }
+  }
+
+  private var historyView: some View {
     VStack(spacing: 0) {
       HStack(spacing: 10) {
         Image(systemName: "square.stack.3d.up.fill").font(.title2).foregroundStyle(teal)
@@ -46,11 +55,17 @@ struct HistoryPanel: View {
             systemImage: history.recording ? "pause.circle" : "play.circle.fill"
           )
           .foregroundStyle(history.recording ? Color.secondary : teal)
-        }.help("只在本次运行中记录新复制的图文，退出即清空")
+        }.help("记录新复制的图文，历史退出即清空")
         Divider().frame(height: 14)
         Button(action: capture) {
           Label("选区截图  ⌃⌥A", systemImage: "viewfinder")
         }.foregroundStyle(teal)
+        Button {
+          history.confirming = false
+          startup.showing = true
+        } label: {
+          Image(systemName: "gearshape").font(.title3)
+        }.help("启动与记录").accessibilityLabel("启动与记录")
         Menu {
           Button("清空历史…") { history.confirming = true }.disabled(history.clips.isEmpty)
           Divider()
@@ -144,7 +159,8 @@ struct HistoryPanel: View {
             )
             .multilineTextAlignment(.center).lineSpacing(5).foregroundStyle(.secondary)
             if !history.recording {
-              Button("开启本次记录") { history.toggle() }.buttonStyle(.borderedProminent).tint(teal)
+              Button(history.rememberRecording ? "开启记录" : "开启本次记录") { history.toggle() }
+                .buttonStyle(.borderedProminent).tint(teal)
             }
           } else {
             Button("查看全部") {

@@ -13,7 +13,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
 
   private let smoke = CommandLine.arguments.contains("--smoke")
-  private lazy var history = History(board: smoke ? NSPasteboard.withUniqueName() : .general)
+  private lazy var history = History(board: .general, defaults: .standard)
+  private lazy var startup = Startup()
   private let keys = Keys()
   private let capture = Capture()
   private var item: NSStatusItem!
@@ -28,6 +29,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
       runSmoke()
       return
     }
+    let login = Startup.isLogin(NSAppleEventManager.shared().currentAppleEvent)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.target = self
     item.button?.action = #selector(togglePanel)
@@ -52,7 +54,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if self?.feedback == nil { self?.updateIcon() }
       }
     }
-    show()
+    if !login { show() }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
@@ -107,6 +109,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     current?.delegate = nil
     current?.orderOut(nil)
     current?.contentView = nil
+    startup.showing = false
     history.query = ""
     history.selected = nil
     history.confirming = false
@@ -117,6 +120,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
   private func key(_ event: NSEvent) -> Bool {
     if (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+    if startup.showing {
+      if event.keyCode == 53 {
+        startup.showing = false
+        return true
+      }
+      return false
+    }
     if event.keyCode == 53 {
       if history.confirming { history.confirming = false } else { close() }
       return true
@@ -151,7 +161,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     p.delegate = self
     p.handle = { [weak self] event in self?.key(event) ?? false }
     let root = HistoryPanel(
-      history: history, capture: { [weak self] in self?.startCapture() },
+      history: history, startup: startup, capture: { [weak self] in self?.startCapture() },
       choose: { [weak self] in self?.choose($0) }, close: { [weak self] in self?.close() },
       conflict: conflict)
     p.contentView = NSHostingView(rootView: root.clipShape(RoundedRectangle(cornerRadius: 18)))
@@ -232,13 +242,24 @@ extension App {
       history.clips.count == 5 && history.active?.body.lowercased().contains("pine") == true,
       "40 秒内未得到预期识别结果")
     try await Task.sleep(nanoseconds: 500_000_000)
-    guard let view = panel?.contentView,
-      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-    else { fatalError("面板未显示") }
-    view.cacheDisplay(in: view.bounds, to: bitmap)
-    let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(
-      "Panel.png")
-    try bitmap.representation(using: .png, properties: [:])!.write(to: url)
+    @MainActor func snapshot(_ filename: String) throws {
+      guard let view = panel?.contentView,
+        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+      else { fatalError("面板未显示") }
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      let directory =
+        ProcessInfo.processInfo.environment["CLIPNEST_SMOKE_DIR"]
+        ?? FileManager.default.currentDirectoryPath
+      let url = URL(fileURLWithPath: directory)
+        .appendingPathComponent(
+          filename)
+      try bitmap.representation(using: .png, properties: [:])!.write(to: url)
+    }
+    try snapshot("Panel.png")
+    startup.showing = true
+    try await Task.sleep(nanoseconds: 350_000_000)
+    print("登录项状态（只读）", startup.status.rawValue)
+    try snapshot("Startup.png")
     @MainActor func press(_ code: UInt16) {
       let e = NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
@@ -247,6 +268,9 @@ extension App {
         isARepeat: false, keyCode: code)!
       panel!.sendEvent(e)
     }
+    press(53)
+    precondition(!startup.showing && panel != nil)
+    print("PASS: 设置面板打开与 Esc 返回")
     press(125)
     press(36)
     precondition(panel == nil && Payload.read(board) == .text("松林手记 · 封面草案"))
