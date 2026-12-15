@@ -1,14 +1,20 @@
 #!/bin/bash
-# Local testing only. The resulting bundle is ad-hoc signed, not notarized.
+# Developer ID signing and Apple notarization are not configured.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-pnpm tauri build --bundles app
-cargo build --release --locked --bin clipnest-mcp --manifest-path src-tauri/Cargo.toml
+version="$(node -p "require('./package.json').version")"
+arch="$(uname -m)"
+pnpm build
+cargo build --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol --bins
+pnpm tauri bundle --ci --bundles app
 app="src-tauri/target/release/bundle/macos/ClipNest Desktop.app"
 helper="$app/Contents/MacOS/clipnest-mcp"
 install -m755 src-tauri/target/release/clipnest-mcp "$helper"
+lipo "$helper" -verify_arch "$arch"
+lipo "$app/Contents/MacOS/clipnest" -verify_arch "$arch"
 codesign --force --sign - "$helper"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
-mkdir -p ../dist
-ditto -c -k --sequesterRsrc --keepParent "$app" "../dist/ClipNest-Desktop-0.4.0-macOS-$(uname -m).zip"
+out="${1:-../dist}"
+mkdir -p "$out"
+ditto -c -k --norsrc --keepParent "$app" "$out/ClipNest-Desktop-$version-macOS-$arch.zip"

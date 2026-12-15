@@ -4,6 +4,7 @@ set -euo pipefail
 bin="${1:?provide the compiled clipnest executable}"
 out="${2:-.}"
 arch="$(dpkg --print-architecture)"
+version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$(dirname "$0")/../package.json")"
 root="$(mktemp -d)"
 chmod 755 "$root"
 install -Dm755 "$bin" "$root/usr/bin/clipnest"
@@ -22,7 +23,7 @@ Terminal=false
 DESKTOP
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: clipnest-desktop
-Version: 0.4.0
+Version: $version
 Architecture: $arch
 Section: utils
 Priority: optional
@@ -31,6 +32,6 @@ Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64, libayatana-appindicator3-1, xclip, 
 Description: ClipNest screenshot and clipboard history for X11
  Local-only clipboard history and optical character recognition.
 CONTROL
-pkg="$out/ClipNest-Desktop-0.4.0-Linux-$arch.deb"
+pkg="$out/ClipNest-Desktop-$version-Linux-$arch.deb"
 dpkg-deb --root-owner-group --build "$root" "$pkg"
 dpkg-deb --contents "$pkg"
