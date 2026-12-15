@@ -2,6 +2,8 @@
 
 ClipNest is a desktop screenshot and clipboard manager. Capture a region, copy something else, then find the screenshot by typing a word you remember from it. You can copy the original image or just the text that ClipNest recognized.
 
+**[Download the latest release](https://github.com/milkrong/ClipNest/releases/latest)** · macOS (Apple Silicon) · Windows (x64) · Linux (ARM64, X11 preview)
+
 ![Capture a Pine Notes screenshot, search for Pine, then copy the image or its text.](docs/workflow.svg)
 
 [Desktop guide](desktop/README.md) · [Local storage and MCP](desktop/Memory.md) · [Actual app screenshot](desktop/Desktop.png) · [Original Swift app](docs/swift.md)
@@ -50,6 +52,6 @@ See [how to grant and revoke access](desktop/Memory.md#share-a-clip) before conn
 
 ## Platform status
 
-The macOS build has been tested on Apple Silicon. The Windows x64 build has been cross-compiled but still needs testing on Windows. Linux support is experimental and targets X11. See the [build instructions](desktop/README.md#build-from-source) and [test results](desktop/README.md#verification).
+The macOS build has been tested on Apple Silicon. Windows x64 has passed automated tests on Windows Server 2025. Its desktop interactions still need testing on Windows 10 and 11. Linux support is experimental and targets X11. See the [build instructions](desktop/README.md#build-from-source) and [test results](desktop/README.md#verification).
 
 The [original macOS app and design notes](docs/swift.md) are still available. Both editions use the same shortcuts, so run one at a time.

@@ -75,11 +75,13 @@ The output directory is `desktop/src-tauri/target/release/`. The desktop app is 
 
 ### Packaging
 
+[Download prebuilt packages](https://github.com/milkrong/ClipNest/releases/latest) or follow the [maintainer guide](../docs/releases.md) to publish a new version with GitHub Actions.
+
 | Target | Steps from `desktop/` |
 | --- | --- |
 | macOS | Run `./scripts/package-mac.sh` to build and sign a local app bundle with its MCP helper. The ZIP appears in the repository's top-level `dist/` directory. The ad hoc signature is for local testing. The app is not notarized. |
-| Windows | Keep `clipnest.exe`, `clipnest-mcp.exe`, and the x64 `WebView2Loader.dll` together in a fixed directory. Start `clipnest.exe`. |
-| Debian | Build both binaries on the target architecture, then run `./scripts/package-linux.sh src-tauri/target/release/clipnest ../dist`. The package installs both binaries in `/usr/bin/`. |
+| Windows | After building both binaries, run `python scripts/release.py windows src-tauri/target/release ../dist` with Python 3.11 or newer. Keep `clipnest.exe`, `clipnest-mcp.exe`, and the x64 `WebView2Loader.dll` together in a fixed directory. Start `clipnest.exe`. |
+| Debian | With Python 3 installed, build both binaries on the target architecture, then run `./scripts/package-linux.sh src-tauri/target/release/clipnest ../dist`. The package installs both binaries in `/usr/bin/`. |
 
 ## Tests
 
@@ -125,12 +127,14 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml
 
 Tests on December 15, 2026 used synthetic data. No personal clipboard contents or real desktop captures were collected.
 
+The [release workflow](https://github.com/milkrong/ClipNest/actions/runs/49562627685) built and tested all three packages. Each [public download](https://github.com/milkrong/ClipNest/releases/tag/v0.4.0) matched its SHA-256 checksum. Checks on the downloaded files covered the macOS signature and MCP semantic search, the Windows ZIP and x64 binaries, and installation and demo startup on Debian 13 ARM64 under Xvfb.
+
 | Platform | Verified | Remaining limits |
 | --- | --- | --- |
 | macOS ARM64 | Five frontend tests, 13 Rust tests, a separate model download and integrity test, formatting, and Clippy passed. WebView tests covered OCR, minimum window size, favorites, sharing, revocation, semantic search, and clearing storage. The database held zero clips and passed an integrity check after storage was turned off. The extracted app passed signature verification. | First-time Vision initialization took longer than the original test timeout. The app has no notarization. |
 | MCP on macOS | The packaged server passed a stdio test of all five tools. The same connection could find an approved clip and lost access after revocation. | The test used a protocol client. Cursor, Codex, and Claude were not connected during testing. |
 | Linux ARM64 | 13 tests passed in an offline Debian 13 container, including Xvfb clipboard, Tesseract, and MCP process tests. The installed Debian binaries matched the build outputs. | The virtual desktop reported AppIndicator and session bus warnings. Physical tray behavior remains unverified. |
-| Windows x64 | Cross-compiled on macOS. Checked the executable architectures, DLL imports, frontend assets, and ZIP integrity. | Unsigned. No Windows runtime test yet. |
+| Windows x64 | The native MSVC build passed five frontend tests and 12 Rust tests on Windows Server 2025, including the MCP stdio test. The earlier cross-build also passed architecture, DLL import, and ZIP checks. | Unsigned. Interactive capture, clipboard, and tray behavior on Windows 10 and 11 remain unverified. |
 
 ### Desktop 0.3.0
 
