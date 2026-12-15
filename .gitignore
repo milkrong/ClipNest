@@ -2,3 +2,7 @@
 dist/
 .DS_Store
 .swiftpm/
+
+/desktop/node_modules/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/

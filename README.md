@@ -1,4 +1,8 @@
-# 拾片 ClipNest 0.2.0
+# 拾片 ClipNest
+
+新版 [ClipNest Desktop 0.3.0](desktop/README.md) 使用 Tauri 2、Rust 和 React，优先支持 macOS 与 Windows，另有 Linux X11 实验适配。构建、快捷键与试用说明见桌面版目录。两版使用相同的默认快捷键，请避免同时运行。
+
+## Swift 原生版 0.2.0
 
 在 Mac 上截几张图、复制几行文字，再从同一个面板找回需要的那一条。仅供本机试用，Apple Silicon，macOS 15.4 及以上。应用使用本地临时签名，未公证、未发布。建议直接使用本机构建的应用。
 

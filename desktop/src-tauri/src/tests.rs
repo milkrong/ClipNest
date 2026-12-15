@@ -1,0 +1,119 @@
+use super::*;
+use std::cell::Cell;
+fn line(s: &str) -> Content {
+    Content::Text(s.into())
+}
+fn sample() -> Content {
+    Content::Png(include_bytes!("../fixtures/sample.png").to_vec())
+}
+fn enabled() -> History {
+    let mut h = History::default();
+    h.set_recording(true, || 7).unwrap();
+    h
+}
+
+#[test]
+fn paused_never_reads_and_resume_skips_existing() {
+    let mut h = History::default();
+    assert!(!h.poll(|| panic!(), || panic!()).unwrap());
+    h.set_recording(true, || 42).unwrap();
+    assert!(!h.poll(|| 42, || panic!()).unwrap());
+    assert!(h.poll(|| 43, || Some(line("新内容"))).unwrap());
+    h.set_recording(false, || panic!()).unwrap();
+    assert!(!h.insert(sample(), true).unwrap());
+    assert_eq!(h.items.len(), 1);
+}
+#[test]
+fn denied_stops_observing() {
+    let mut h = enabled();
+    assert!(h.poll(|| -1, || panic!()).is_err());
+    assert_eq!(h.seen, None);
+    assert!(h.set_recording(true, || -1).is_err());
+}
+#[test]
+fn changes_during_read_are_discarded() {
+    let mut h = enabled();
+    let counter = Cell::new(8);
+    assert!(!h
+        .poll(
+            || counter.get(),
+            || {
+                counter.set(9);
+                Some(line("stale"))
+            }
+        )
+        .unwrap());
+    assert!(h.poll(|| 9, || Some(line("latest"))).unwrap());
+    assert_eq!(h.items.len(), 1);
+}
+#[test]
+fn duplicate_moves_to_top_and_limit_applies() {
+    let mut h = enabled();
+    for n in 0..51 {
+        h.insert(line(&n.to_string()), false).unwrap();
+    }
+    h.insert(line("1"), false).unwrap();
+    assert_eq!(h.items.len(), 50);
+    assert_eq!(h.items[0].text.as_deref(), Some("1"));
+    assert!(!h.items.iter().any(|e| e.text.as_deref() == Some("0")));
+}
+#[test]
+fn oversized_and_invalid_input_is_rejected() {
+    let mut h = enabled();
+    for v in [
+        line(" \n"),
+        line(&"x".repeat((1 << 20) + 1)),
+        Content::Png(vec![5; 20]),
+    ] {
+        assert!(h.insert(v, false).is_err())
+    }
+    assert!(h.items.is_empty());
+}
+#[test]
+fn shot_can_be_copied_as_original_or_ocr() {
+    let mut h = enabled();
+    h.insert(sample(), false).unwrap();
+    h.insert(sample(), true).unwrap();
+    assert_eq!(h.items[0].kind, "shot");
+    let id = h.items[0].id;
+    assert!(h.finish(id, "Pine".into()));
+    assert_eq!(*h.items[0].payload(false).unwrap(), sample());
+    assert_eq!(*h.items[0].payload(true).unwrap(), line("Pine"));
+    assert!(!serde_json::to_string(&h.items).unwrap().contains("content"));
+    h.items.clear();
+    h.insert(line("next"), false).unwrap();
+    assert!(!h.finish(id, "late".into()));
+}
+#[test]
+fn memory_saves_only_a_switch() {
+    let mut m = Model {
+        demo: true,
+        ..Default::default()
+    };
+    m.prefs.restore = Some(true);
+    m.start();
+    assert!(m.history.seen.is_some());
+    m.history.insert(line("private"), false).unwrap();
+    m.toggle().unwrap();
+    assert_eq!(
+        serde_json::to_string(&m.prefs).unwrap(),
+        r#"{"restore":false}"#
+    );
+    m.start();
+    assert!(m.history.seen.is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "Only run under a dedicated Xvfb in a container"]
+fn x11_roundtrip() {
+    assert_eq!(std::env::var("CLIPNEST_TEST_XVFB").as_deref(), Ok("1"));
+    for v in [line("Synthetic · 测试"), sample()] {
+        assert!(native::write(&v));
+        std::thread::sleep(std::time::Duration::from_millis(180));
+        assert_eq!(native::read(), Some(v));
+    }
+    assert!(native::ocr(sample().bytes())
+        .to_lowercase()
+        .contains("pine"));
+}
