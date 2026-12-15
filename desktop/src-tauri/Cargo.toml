@@ -1,12 +1,26 @@
 [package]
 name = "clipnest"
-version = "0.3.0"
+version = "0.4.0"
+default-run = "clipnest"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+anyhow = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sqlite-vec = "=0.1.7"
+dirs = "6"
+sha2 = "0.10"
+ureq = "3"
+candle-core = "0.9"
+candle-nn = "0.9"
+candle-transformers = "0.9"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+rmcp = {version = "1",features=["transport-io"]}
+tokio = {version="1",features=["rt-multi-thread","macros"]}
+
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
@@ -26,3 +40,6 @@ smoke = []
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
+
+[dev-dependencies]
+tempfile="3"

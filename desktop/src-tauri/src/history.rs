@@ -49,6 +49,8 @@ pub fn preview(data: &[u8], edge: u32) -> Option<String> {
 #[derive(Serialize, Clone)]
 pub struct Entry {
     pub id: u64,
+    pub favorite: bool,
+    pub shared: bool,
     pub kind: &'static str,
     pub time: u64,
     pub info: String,
@@ -73,7 +75,8 @@ impl Entry {
 pub struct History {
     pub items: Vec<Entry>,
     pub seen: Option<i64>,
-    next: u64,
+    pub(crate) next: u64,
+    pub(crate) store: Option<crate::memory::Store>,
 }
 impl History {
     pub fn set_recording(
@@ -126,12 +129,14 @@ impl History {
             .unwrap_or_default()
             .as_millis() as u64;
         if let Some(index) = self.items.iter().position(|x| x.content.as_ref() == &value) {
-            let mut old = self.items.remove(index);
+            let mut items = self.items.clone();
+            let mut old = items.remove(index);
             old.time = time;
             if shot {
                 old.kind = "shot"
             }
-            self.items.insert(0, old);
+            items.insert(0, old);
+            self.commit(items)?;
             return Ok(true);
         }
         let (text, kind, info, thumb) = match &value {
@@ -152,10 +157,13 @@ impl History {
             }
         };
         self.next += 1;
-        self.items.insert(
+        let mut items = self.items.clone();
+        items.insert(
             0,
             Entry {
                 id: self.next,
+                favorite: false,
+                shared: false,
                 kind,
                 info,
                 time,
@@ -164,20 +172,25 @@ impl History {
                 content: Arc::new(value),
             },
         );
-        let mut bytes = 0;
-        self.items.retain(|entry| {
-            bytes += entry.content.bytes().len();
-            bytes <= BUDGET
-        });
-        self.items.truncate(50);
+        let mut bytes = items.iter().map(|e| e.content.bytes().len()).sum::<usize>();
+        while items.len() > 50 || bytes > BUDGET {
+            let index = items
+                .iter()
+                .rposition(|e| !e.favorite)
+                .filter(|&i| i > 0)
+                .ok_or("收藏已占满容量，请取消部分收藏")?;
+            bytes -= items.remove(index).content.bytes().len();
+        }
+        self.commit(items)?;
         Ok(true)
     }
-    pub fn finish(&mut self, id: u64, result: String) -> bool {
-        if let Some(entry) = self.items.iter_mut().find(|x| x.id == id) {
+    pub fn finish(&mut self, id: u64, result: String) -> Result<bool, String> {
+        let mut items = self.items.clone();
+        if let Some(entry) = items.iter_mut().find(|e| e.id == id && e.text.is_none()) {
             entry.text = Some(result);
-            true
-        } else {
-            false
+            self.commit(items)?;
+            return Ok(true);
         }
+        Ok(false)
     }
 }

@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod history;
+use clipnest::history;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod native;
@@ -278,12 +278,12 @@ fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> 
             }
         }
         "clear" => {
-            m.history.items.clear();
+            m.history.clear()?;
             if m.history.seen.is_some() && !m.demo {
                 m.history.seen = Some(native::change())
             }
         }
-        "remove" => m.history.items.retain(|e| Some(e.id) != id),
+        "remove" => m.history.remove(id.ok_or("缺少记录 ID")?)?,
         "copy" | "ocr" => {
             let content = m
                 .history
@@ -347,7 +347,11 @@ fn workers(app: AppHandle) {
             .map(|e| (e.id, e.content.clone()));
         if let Some((id, src)) = next {
             let result = native::ocr(src.bytes());
-            if state.lock().unwrap().history.finish(id, result) {
+            let saved = state.lock().unwrap().history.finish(id, result);
+            if let Err(e) = &saved {
+                state.lock().unwrap().notice = e.clone();
+            }
+            if !matches!(saved, Ok(false)) {
                 update(&app)
             }
         }

@@ -76,13 +76,13 @@ fn shot_can_be_copied_as_original_or_ocr() {
     h.insert(sample(), true).unwrap();
     assert_eq!(h.items[0].kind, "shot");
     let id = h.items[0].id;
-    assert!(h.finish(id, "Pine".into()));
+    assert!(h.finish(id, "Pine".into()).unwrap());
     assert_eq!(*h.items[0].payload(false).unwrap(), sample());
     assert_eq!(*h.items[0].payload(true).unwrap(), line("Pine"));
     assert!(!serde_json::to_string(&h.items).unwrap().contains("content"));
     h.items.clear();
     h.insert(line("next"), false).unwrap();
-    assert!(!h.finish(id, "late".into()));
+    assert!(!h.finish(id, "late".into()).unwrap());
 }
 #[test]
 fn memory_saves_only_a_switch() {
