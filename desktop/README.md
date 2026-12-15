@@ -1,87 +1,137 @@
-# 拾片 ClipNest Desktop 0.4.0
+# ClipNest Desktop 0.4.0
 
-同一个 React 面板和 Rust 历史模块，分别接入 macOS、Windows 与 Linux X11。移动端不在范围内。桌面版沿用 0.3 的应用标识 `local.clipnest.tauri` 和启动偏好，不自动迁移 Swift 版设置。原版 Swift 工程仍可单独运行。
+[Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
-![模拟数据下的拾片窗口](Desktop.png)
+ClipNest combines region capture, clipboard history, and optical character recognition (OCR) in a panel that opens with a keyboard shortcut. Type to filter the list on the left. The preview on the right shows the selected item and any text recognized in an image.
 
-紧凑面板默认 600 × 370，最小 460 × 300。打开即可搜索，左侧单行浏览历史，右侧预览。点左下角「记录中」暂停，选中图片后可在右下角选择「复制文字」或「复制原图」。快捷键说明收在设置里。
+The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Simplified Chinese. This guide identifies controls by position and icon.
 
-## 0.4.0 新功能
+## Using the panel
 
-[本地历史、中文语义检索和 MCP 配置指南](Memory.md) 包含模拟试用步骤、客户端配置和撤权说明。三项均默认关闭，需自行开启。启用本地保存后，历史在退出后保留，数据库未加密。开启 MCP 仍需逐条确认共享文字。
+1. **Start recording.** Press the play button in the empty panel or at the bottom left. ClipNest skips whatever is already on the clipboard. Use the pause button before copying passwords or verification codes.
+2. **Capture a region.** Use the shortcut below or the capture button beside the search field. Drag to select a region. ClipNest copies the image to the clipboard and adds it to history if recording is on. Press Esc to cancel.
+3. **Find it again.** Open history and type a word from the screenshot. OCR runs locally in the background. While it works, you can find images by thumbnail or dimensions. The five tabs show all items, text, images (including screenshots), screenshots only, and favorites.
+4. **Reuse it.** Press Enter or double-click a result to copy the original. For editable text from an image, choose the button immediately left of the green copy button. Return to the destination app and paste. Pasting an image requires a destination that accepts images.
 
-## 试用
+| Action | macOS | Windows or Linux X11 |
+| --- | --- | --- |
+| Capture a region | Control + Option + A | Ctrl + Alt + A |
+| Toggle history | Control + Option + V | Ctrl + Alt + V |
+| Move through results | ↑ / ↓ | ↑ / ↓ |
+| Copy the selected item | Return | Enter |
+| Paste in another app | Command + V | Ctrl + V |
 
-先退出旧版，避免争用快捷键。默认仅保存本次会话的历史。新版首次启动默认暂停记录，点「开启记录」后只接收新内容。设置里的「登录时自动启动」和「记住上次记录状态」各自独立，均需主动开启。开启状态记忆后，如果退出前正在记录，下一次登录启动时也会自动记录新内容。
+Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
 
-| 系统 | 运行条件 | 截图 | 历史 |
-| --- | --- | --- | --- |
-| macOS | Apple Silicon，15.4 或更新版本。解压打开 ClipNest Desktop.app，截图需单独授权屏幕录制 | ⌃⌥A | ⌃⌥V |
-| Windows | Windows 10/11 x64，安装 WebView2 Runtime。将整个压缩包解压到固定目录，保持 clipnest.exe、clipnest-mcp.exe 与 WebView2Loader.dll 同目录 | Ctrl+Alt+A | Ctrl+Alt+V |
-| Linux 预览 | Debian 13 ARM64，X11 桌面、WebKitGTK 4.1、AppIndicator、xclip、maim、Tesseract 及中英语言包。Wayland 暂未支持 | Ctrl+Alt+A | Ctrl+Alt+V |
+### Settings
 
-1. 框选后自动复制原图，Esc 取消。暂停时截图只复制。截图或系统剪贴板中的图片会在本机异步识别；识别完成前可按缩略图、类型或尺寸找回。
-2. 关键词同时搜索普通文字和识别结果。「图片」包括截图。↑↓ 选择，回车或双击复制，回到目标窗口按 ⌘V 或 Ctrl+V。也可以点「复制文字」取出图片文字。系统 OCR 语言包或识别能力不同会影响结果。
-3. 关闭窗口后常驻。点击菜单栏或托盘图标重新打开，右键菜单提供暂停、截图与退出。Linux 桌面可能只显示菜单。设置内可确认清空。单条记录点垃圾桶移除。
-4. 使用 `--demo` 参数启动可查看内置模拟数据。该模式不读取或写入系统剪贴板，不更改登录项，禁用真实截图。使用前请退出已经运行的同版本实例。
+Open the gear in the top right. The switches appear in this order.
 
-## 数据边界
+| Switch | Effect |
+| --- | --- |
+| Launch at login | Starts ClipNest in the menu bar or system tray with the panel hidden. Check the setting again after moving the app. |
+| Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
+| Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
+| Local semantic search | Appears after local storage is enabled. Downloads a model of about 96 MB on first use. |
+| Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
 
-- 纯文本与 PNG 形式的图像默认仅保留在运行内存。原始内容合计上限 64 MiB、最多 50 条。缩略图、预览、OCR 文字及处理缓存另计。单条文本上限 1 MiB，图片不超过 2400 万像素。超限内容可能被跳过。每 450 毫秒检查一次变化，快速连复制可能漏掉中间内容。
-- 不上传剪贴板或识别结果，无云同步和自动模拟粘贴。应用配置目录的 startup.json 只保存是否需要恢复开启或暂停。自启动使用当前用户登录项机制，更新或移动安装目录后应重新检查。
-- 各平台按可见的保密标记尽量过滤。普通文本中的密码和验证码无法可靠识别，复制前请暂停。清空历史不会清空系统剪贴板、其他程序的记录或正在执行的识别任务占用的临时内存。已移除条目不会因迟到的识别结果恢复。
+All five switches default to off on a fresh installation. Version 0.4 keeps the Desktop 0.3 app ID, `local.clipnest.tauri`, and its startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
 
-## 工程结构
+Use the star to favorite an item and the trash icon to remove it. The red action in settings clears all history after confirmation, including favorites and shared clips. See [storage and revocation](Memory.md#what-happens-to-your-data) for the effects of each switch.
 
-- `src/` 实现 React、TypeScript 面板和键盘操作。原图保留在 Rust 侧，面板仅按需请求预览，复制时使用原始内容。
-- `src-tauri/src/history.rs` 负责记录开关、去重、容量控制、变更校验与识别结果。Rust 在独立工作线程串行识别。Tauri 负责单实例、全局快捷键、菜单栏或托盘、窗口和登录自启。
-- `mac.rs` 与 `Native.swift` 通过 C 接口连接原生平台能力。build.rs 从仓库根目录的 Swift 工程共享 Payload.swift 和 Capture.swift，因此 macOS 构建需要完整仓库。
-- `win.rs` 使用 Win32 选区覆盖层、GDI、arboard 和 Windows OCR。屏幕内容只在确认选区后读取。Windows 交叉构建包未经真机验证。
-- `linux.rs` 使用 GTK 剪贴板事件、xclip、maim 和 Tesseract。X11 预览阶段支持 UTF-8 文字和 PNG。截图及识别依赖本机工具，不经过云端。
+### Limits and privacy
 
-## 构建与测试
+- History holds up to 50 clips or 64 MiB of original data, whichever comes first. Thumbnails, OCR text, and processing buffers use additional memory. The limit per text clip is 1 MiB. Images are limited to 24 megapixels.
+- ClipNest checks for clipboard changes about every 450 ms. Several quick copies may appear as a single change. It skips some content marked as confidential or transient. Ordinary text may still contain secrets.
+- OCR runs on your device. ClipNest does not sync your clipboard to a cloud service or simulate keystrokes to paste. An MCP client may send shared results to a remote model.
+- Clearing history leaves the system clipboard and other apps' copies intact. A running OCR job may retain a temporary image until it finishes. Late results cannot restore removed clips.
 
-在 desktop 目录使用 Node 22、pnpm 10、Rust stable 和各平台原生工具链。macOS 需要 Xcode 与支持 macOS 15.4 的 SDK。Windows 本机建议使用 MSVC、Windows SDK 和 WebView2。Linux 构建需要 GTK 3、WebKitGTK 4.1、AppIndicator、librsvg、libxdo 及 OpenSSL 开发包。
+## Requirements
+
+Use Node.js 22, pnpm 10, stable Rust, and the native build tools for your operating system. Clone the entire repository. The macOS build shares Swift sources with the original app.
+
+| Platform | Build and runtime requirements |
+| --- | --- |
+| macOS | Apple Silicon with macOS 15.4 or later and Xcode with the macOS 15.4 SDK or later. Allow screen recording when prompted for the first capture. |
+| Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and WebView2 Runtime. Install the OCR language packs you need. |
+| Linux preview | X11 with GTK 3, WebKitGTK 4.1, AppIndicator, librsvg, libxdo, D-Bus, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Tested on Debian 13 ARM64. Wayland is unsupported. |
+
+## Build from source
+
+Run these commands from the repository root. Quit other ClipNest instances first, including the Swift edition, to avoid shortcut conflicts.
 
 ```sh
+cd desktop
 pnpm install --frozen-lockfile
+pnpm build
+cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol --bins
+```
+
+The output directory is `desktop/src-tauri/target/release/`. The desktop app is `clipnest` and the read-only MCP server is `clipnest-mcp`. On Windows, both have the `.exe` extension.
+
+- **Try sample data** with `./src-tauri/target/release/clipnest --demo` from `desktop/`. In PowerShell, use `.\src-tauri\target\release\clipnest.exe --demo`. Demo mode disables real capture, clipboard access, login changes, and persistent storage.
+- **Run normally** by omitting `--demo`. On macOS, use the app bundle for login and permission testing.
+- **Develop** with `pnpm tauri dev` from `desktop/`.
+
+### Packaging
+
+| Target | Steps from `desktop/` |
+| --- | --- |
+| macOS | Run `./scripts/package-mac.sh` to build and sign a local app bundle with its MCP helper. The ZIP appears in the repository's top-level `dist/` directory. The ad hoc signature is for local testing. The app is not notarized. |
+| Windows | Keep `clipnest.exe`, `clipnest-mcp.exe`, and the x64 `WebView2Loader.dll` together in a fixed directory. Start `clipnest.exe`. |
+| Debian | Build both binaries on the target architecture, then run `./scripts/package-linux.sh src-tauri/target/release/clipnest ../dist`. The package installs both binaries in `/usr/bin/`. |
+
+## Tests
+
+Run the standard checks from `desktop/` after installing the dependencies.
+
+```sh
 pnpm test
 pnpm build
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-pnpm tauri dev
 ```
 
-| 目的 | 命令 |
-| --- | --- |
-| macOS 本机临时签名包 | `./scripts/package-mac.sh` |
-| Windows 桌面与 MCP 可执行文件 | `pnpm build` 后执行 `cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol --bins` |
-| Linux 本机 Debian 包 | 按上行构建两个可执行文件，然后执行 `./scripts/package-linux.sh src-tauri/target/release/clipnest ../dist` |
-| 旧版回归 | 在仓库根目录执行 `swift test` |
+See [model and MCP tests](Memory.md#testing) for optional tests with a real model and a packaged server.
 
-macOS 集成测试先执行 `pnpm build`，然后执行以下命令。测试专用构建使用独立剪贴板，读取自己 WebView 的渲染结果，输出 Desktop.png。测试结束后用正式构建命令重新打包，不要分发 smoke 构建。
+**macOS integration test.** The smoke build uses a dedicated pasteboard and takes a snapshot of its own WebView. Run it from a scratch directory to keep the generated `Desktop.png` separate from the checked-in screenshot. Rebuild without the smoke feature before distributing.
 
 ```sh
-cargo run --manifest-path src-tauri/Cargo.toml --release --features custom-protocol,smoke -- --demo
+cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol,smoke --bin clipnest
+binary="$PWD/src-tauri/target/release/clipnest"
+(cd "$(mktemp -d)" && "$binary" --demo)
 ```
 
-Linux 的 x11_roundtrip 测试默认跳过。只能在使用独立 Xvfb 的测试容器内运行，测试会向该虚拟显示器的剪贴板写入模拟数据。
+**Linux clipboard test.** Run this only in a dedicated test container with Xvfb. It writes synthetic text and images to the virtual display's clipboard.
 
 ```sh
 CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml x11_roundtrip -- --ignored
 ```
 
-## 0.4.0 试用包验证记录
+## Source map
 
-- 2026-12-15 在 macOS ARM64 以模拟记录通过 5 项前端测试、13 项 Rust 测试，另单独运行并通过 1 项模型下载与校验测试。Rust 格式与 Clippy 检查通过。三条模拟记录中，以「如何连接数据库」查询，关键词无匹配，语义仅命中 PostgreSQL 主机、端口和用户配置。样本仅验证链路，不能代表检索准确率。
-- macOS 在独立剪贴板、临时数据库与真实 WebView 中验证图文、Vision OCR、最小面板布局、收藏、共享与撤回、语义检索、关闭保存以及清空。首次初始化 Vision 时等待时间较长。关闭保存后 SQLite 记录数为 0，完整性检查通过。试用包为本地临时签名，解压后签名校验通过，未公证。
-- 通过 stdio 启动解压后的 macOS MCP 可执行文件，验证 5 个只读工具，以及同一连接内的私有记录隔离、授权后语义命中、撤销后不可见。未自动接入 Cursor、Codex 等实际客户端，未使用个人剪贴板或真实桌面内容。
-- Linux ARM64 在离线 Debian 13 容器内通过 13 项测试，含 Xvfb 剪贴板、Tesseract 和 MCP 进程测试。deb 安装及两份可执行文件比对通过。虚拟桌面启动有 AppIndicator 和会话总线警告，未验证物理桌面托盘或 Wayland。
-- Windows x64 从 macOS 交叉构建，检查了桌面程序、MCP 可执行文件、WebView2Loader.dll 的架构和导入依赖，压缩包完整性检验通过。未签名，未在 Windows 实机运行。
+| Location | Responsibility |
+| --- | --- |
+| [React panel](src/main.tsx) and [filters](src/search.ts) | Keyboard navigation, search, and on-demand previews. Rust keeps the original images. |
+| [Desktop entry point](src-tauri/src/main.rs) and [history](src-tauri/src/history.rs) | Single-instance behavior, shortcuts, tray, recording, deduplication, limits, and background OCR. |
+| [Storage](src-tauri/src/memory.rs), [model](src-tauri/src/embedding.rs), and [server](src-tauri/src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
+| [macOS](src-tauri/src/mac.rs) and [Swift bridge](src-tauri/Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
+| [Windows](src-tauri/src/win.rs) | Win32 selection overlay, GDI capture after confirmation, arboard, and Windows OCR. |
+| [Linux](src-tauri/src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
-## 0.3.0 试用包验证记录
+## Verification
 
-- macOS ARM64 应用已本地临时签名，签名校验和安装后的演示进程启动通过。测试构建使用单独命名的剪贴板验证 Rust 与 Swift 之间的文字和 PNG 往返。通过实际 WebView 验证模拟图 OCR、搜索、方向键、暂停、状态设置、清空。未公证。
-- Windows x64 便携包在 Apple Silicon 上使用 `x86_64-pc-windows-gnu` 和 LLVM-MinGW 交叉编译。程序与同目录 x64 WebView2Loader.dll 的架构、动态依赖、前端资源依赖已检查。另通过 MSVC 目标 cargo check 与 Clippy。未在 Windows 实机运行，未做数字签名。
-- Linux ARM64 在 Debian 13 容器内构建。使用 `scripts/package-linux.sh` 从可执行文件生成 deb，在独立容器内通过 dpkg 安装和文件比对，Xvfb 下运行了隔离剪贴板文字、图片往返及 Tesseract 识别测试。演示进程在 7 秒观察期内持续运行，虚拟环境出现无障碍总线和 AppIndicator 弃用提示，未验证真实桌面托盘。
-- 7 项 Rust 共用测试、3 项前端测试、12 项旧 Swift 回归测试通过。Linux 额外执行 1 项 X11 集成测试。测试未采集个人剪贴板或真实屏幕，未改动实际登录项。实际授权、真实桌面框选、物理快捷键、跨应用粘贴和重新登录后自启仍待验证。
+### Desktop 0.4.0
+
+Tests on December 15, 2026 used synthetic data. No personal clipboard contents or real desktop captures were collected.
+
+| Platform | Verified | Remaining limits |
+| --- | --- | --- |
+| macOS ARM64 | Five frontend tests, 13 Rust tests, a separate model download and integrity test, formatting, and Clippy passed. WebView tests covered OCR, minimum window size, favorites, sharing, revocation, semantic search, and clearing storage. The database held zero clips and passed an integrity check after storage was turned off. The extracted app passed signature verification. | First-time Vision initialization took longer than the original test timeout. The app has no notarization. |
+| MCP on macOS | The packaged server passed a stdio test of all five tools. The same connection could find an approved clip and lost access after revocation. | The test used a protocol client. Cursor, Codex, and Claude were not connected during testing. |
+| Linux ARM64 | 13 tests passed in an offline Debian 13 container, including Xvfb clipboard, Tesseract, and MCP process tests. The installed Debian binaries matched the build outputs. | The virtual desktop reported AppIndicator and session bus warnings. Physical tray behavior remains unverified. |
+| Windows x64 | Cross-compiled on macOS. Checked the executable architectures, DLL imports, frontend assets, and ZIP integrity. | Unsigned. No Windows runtime test yet. |
+
+### Desktop 0.3.0
+
+The earlier version passed seven shared Rust tests, three frontend tests, and 12 Swift regression tests. The macOS smoke build verified text and PNG round trips, OCR, navigation, pause, settings, and clearing. The Windows GNU build used LLVM-MinGW and passed separate MSVC checks. The Debian build passed installation and an isolated X11 test. Physical shortcut activation, real screen permissions, focus restoration, cross-app paste, and login after a fresh session were outside those tests.

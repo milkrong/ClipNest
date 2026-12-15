@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="228" viewBox="0 0 960 228" role="img" aria-labelledby="title desc">
+  <title id="title">Find a screenshot by the words in it</title>
+  <desc id="desc">Capture the Pine Notes title, search for Pine, and choose between the original image and editable text.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#104c4d"/><stop offset="1" stop-color="#247573"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="40" y="76" width="228" height="114" rx="9"/></clipPath>
+    <path id="arrow" d="M0 0h28m-7-7 7 7-7 7" fill="none" stroke="#7eaaa0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="image" d="M3 4h18v16H3z M3 17l6-6 4 4 3-3 5 5 M15 8h.2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </defs>
+  <rect width="960" height="228" rx="18" fill="#f1f7f5"/>
+  <g font-family="system-ui, sans-serif" fill="#123831">
+    <g font-size="21" font-weight="650">
+      <text x="39" y="45">Capture a region</text>
+      <text x="355" y="45">Search by text</text>
+      <text x="682" y="45">Copy what you need</text>
+    </g>
+    <g clip-path="url(#frame)">
+      <rect x="40" y="76" width="228" height="114" fill="url(#sky)"/>
+      <circle cx="222" cy="108" r="13" fill="#ffe5ae"/>
+      <path d="M40 176 121 135 153 149 200 122 268 158V190H40Z" fill="#489b8a"/>
+      <path d="M40 162 76 150 144 174 225 135 268 149V190H40Z" fill="#20635c"/>
+      <path d="M40 174 113 162 194 181 268 158V190H40Z" fill="#103e40"/>
+      <text x="58" y="120" font-size="24" fill="white" font-weight="650">Pine Notes</text>
+    </g>
+    <rect x="33" y="69" width="242" height="128" rx="12" fill="none" stroke="#098368" stroke-dasharray="5 5" stroke-width="1.6"/>
+    <use href="#arrow" x="300" y="133"/>
+    <rect x="355" y="70" width="242" height="126" rx="12" fill="#fff" stroke="#c2dcd5"/>
+    <circle cx="382" cy="99" r="8" fill="none" stroke="#3d675e" stroke-width="2.5"/>
+    <path d="m388 105 6 6" stroke="#3d675e" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="410" y="106" font-size="20">Pine</text>
+    <path d="M455 88v23" stroke="#098368" stroke-width="2"/>
+    <rect x="365" y="127" width="222" height="58" rx="7" fill="#ddf4eb"/>
+    <use href="#image" x="376" y="144" stroke="#096c58"/>
+    <rect x="408" y="143" width="46" height="26" rx="4" fill="#9ce2c9"/>
+    <text x="410" y="163" font-size="19" font-weight="550">Pine Notes</text>
+    <use href="#arrow" x="625" y="133"/>
+    <rect x="682" y="70" width="238" height="56" rx="10" fill="#086652"/>
+    <use href="#image" x="703" y="86" stroke="#fff"/>
+    <text x="743" y="105" font-size="19" font-weight="550" fill="white">Original image</text>
+    <rect x="682" y="140" width="238" height="56" rx="10" fill="white" stroke="#b8d7cf"/>
+    <path d="M707 163v-4h16v4m-8-4v18m-4 0h8" fill="none" stroke="#086652" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="743" y="175" font-size="19" font-weight="550">Editable text</text>
+  </g>
+</svg>

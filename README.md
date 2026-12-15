@@ -1,59 +1,55 @@
-# 拾片 ClipNest
+# ClipNest
 
-新版 [ClipNest Desktop 0.4.0](desktop/README.md) 使用 Tauri 2、Rust 和 React，优先支持 macOS 与 Windows，另有 Linux X11 实验适配。支持可选的[本地保存、语义检索与只读 MCP](desktop/Memory.md)。构建、快捷键与试用说明见桌面版目录。两版使用相同的默认快捷键，请避免同时运行。
+ClipNest is a desktop screenshot and clipboard manager. Capture a region, copy something else, then find the screenshot by typing a word you remember from it. You can copy the original image or just the text that ClipNest recognized.
 
-## Swift 原生版 0.2.0
+![Capture a Pine Notes screenshot, search for Pine, then copy the image or its text.](docs/workflow.svg)
 
-在 Mac 上截几张图、复制几行文字，再从同一个面板找回需要的那一条。仅供本机试用，Apple Silicon，macOS 15.4 及以上。应用使用本地临时签名，未公证、未发布。建议直接使用本机构建的应用。
+[Desktop guide](desktop/README.md) · [Local storage and MCP](desktop/Memory.md) · [Actual app screenshot](desktop/Desktop.png) · [Original Swift app](docs/swift.md)
 
-## 0.2 启动与记录
+## Try the demo
 
-从固定位置运行 ClipNest.app（本机已安装在 `~/Applications/ClipNest.app`）。按 ⌃⌥V 打开面板，点右上角齿轮。两个选项独立，默认均关闭。
+**ClipNest Desktop 0.4.0** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
 
-- **登录时自动启动** 使用 [macOS 登录项](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp)。收到登录启动事件时只显示菜单栏图标。只在系统返回已启用时点亮开关。系统需要批准时，从面板进入系统设置允许拾片，或撤销申请。若系统未识别登录项，可点「打开系统登录项设置」，在「登录时打开」中点 +，选择安装好的 ClipNest.app。手动添加的条目可以在同一位置移除。
-- **记住上次记录状态** 开启后立即记住当前状态，之后随开启或暂停更新。关闭记忆不会中断本次记录，下次启动默认暂停。仅保存一个布尔值，历史图文及识别结果不保存。若开启记忆时处于记录中，登录启动也会自动记录后续新复制的内容。
-
-![启动与记录](Startup.png)
-
-## 两分钟试用
-
-1. 在 Finder 按 ⇧⌘G，输入 `~/Applications`，双击 ClipNest.app。菜单栏出现叠片图标。首次启动默认暂停，点「开启本次记录」。系统询问剪贴板访问时，可按需允许。
-2. 在空白文档中输入「松林手记 Pine Notes」。按 ⌃⌥A（Control + Option + A），拖动框选这行字，松手后截图自动复制。Esc 或右键取消。首次截图按系统提示授权，若仍无法截图，在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」检查 ClipNest，退出重开后重新开启记录。[Apple 权限说明](https://support.apple.com/en-euro/guide/mac-help/mchld6aa7d23/27/mac/27)
-3. 再复制一行不同的文字。光标放在目标输入框中，按 ⌃⌥V，输入 Pine。图片文字在本地异步识别，首次可能需要等待，可先切到「截图」按缩略图找。↑↓ 选择，回车或双击复制原图，面板收起后按 ⌘V 粘贴。需要可编辑文本时，点「复制文字」。粘贴图片需目标程序支持图片。
-4. 顶部可随时暂停。暂停时仍能截图到剪贴板和复用已有记录。垃圾桶移除选中项，「… → 清空历史」二次确认后清除本应用的历史。Esc 关闭面板，「… → 退出拾片」结束本次会话。快捷键冲突时可用菜单栏图标打开面板。
-
-## 调研结论与首版选择
-
-2026-12-15，基于产品公开文档的流程比较。下列痛点是待试用验证的假设，未做用户访谈或统计使用频率。
-
-| 产品与依据 | 常用路径 | 拾片的取舍 |
-| --- | --- | --- |
-| [macOS 截图](https://support.apple.com/en-us/102646) 与 [Spotlight 历史](https://support.apple.com/en-om/guide/mac-help/mchl40d5b86b/mac) | 框选截图，可复制到剪贴板。⌘空格后按 ⌘4 查历史，复制后再粘贴 | 系统已有历史。优先缩短连续混用截图与文字时的往返，截图后直接复制，历史面板有独立快捷键 |
-| [CleanShot X](https://cleanshot.com/features) | 通过悬浮操作复制、保存、标注，支持截图历史 | 首版只做选区和复制，不做滚动截图、编辑器或云分享 |
-| [Maccy](https://maccy.app/) | 键盘搜索和回车选择，强调本机存储与密码保护 | 复用键盘习惯，增加明确的会话开关和暂停状态 |
-| [Raycast](https://manual.raycast.com/clipboard-history) | 按类型过滤、识别图中文字、粘贴到当前输入框 | 图中文字搜索已有先例。拾片提供独立截图入口、截图专属筛选和纯内存历史，保留手动 ⌘V，无需辅助功能权限 |
-
-重点场景是写缺陷报告或设计反馈时，第二次复制覆盖了第一张图，又记不清缩略图的差别。首版用图中的关键词召回，能选择原图或识别文字。下一轮应观察连续复制后能否找对原图、识别等待时间、手动粘贴是否打断操作，再决定是否增加可选自动粘贴、标注与持久收藏。
-
-## 数据边界
-
-- 仅运行期间在内存保留最多 50 条，原始内容总计至多 64 MiB，先到者为准。缩略图、识别结果和解码缓存另占内存。应用不写历史文件，不接入网络服务。用 Vision 本机识别简中与英文，识别可能有误。写回剪贴板使用 currentHostOnly。
-- 开启或恢复时跳过当前剪贴板，之后约每 0.45 秒检查变化，极快的连续复制可能漏掉中间项。仅保存单项纯文字或图片。跳过文件、多项内容、部分临时及保密标记。普通文本中的密码、验证码等无法可靠识别，复制前请暂停。清空不影响系统剪贴板、Spotlight 或其他工具保留的副本。
-- 文字上限 1 MiB。外部图片支持 PNG、TIFF、JPEG，限制 2400 万像素及 64 MiB 输入。回写统一为 PNG。选区限单个显示器，截取松手并收起遮罩后的画面，动态内容可能发生变化。默认不申请辅助功能权限，不模拟键盘输入。
-
-## 本机验证与复现
-
-SwiftPM 可执行目标 ClipNest，测试目标 ClipNestTests。安装含 macOS 15.4 或更新 SDK 的 Xcode 后在项目目录执行。
+Install [the prerequisites for your platform](desktop/README.md#requirements), including Node.js 22, pnpm 10, and stable Rust. Quit any running copy of ClipNest, then run these commands from a terminal.
 
 ```sh
-swift build
-swift test
-scripts/bundle.sh
-dist/ClipNest.app/Contents/MacOS/ClipNest --smoke
+git clone https://github.com/milkrong/ClipNest.git
+cd ClipNest/desktop
+pnpm install --frozen-lockfile
+pnpm build
+cargo run --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol --bin clipnest -- --demo
 ```
 
-- 调试和发布构建、Info.plist、签名校验通过。12 项测试通过，覆盖暂停恢复与清空、敏感标记、去重与容量、外部图片与暂停截图、坐标计算、AppKit 文本控件与图片对象读取。
-- 模拟测试需先退出其他拾片实例，使用独立测试剪贴板和程序绘制的样图。打包版成功注册两个快捷键，验证选区视图的模拟拖动与取消、识别 Pine、方向键选择、回车复制图文，验证设置页和 Esc 返回，生成 Panel.png、Startup.png。首次调试运行在 10 秒内未得到预期结果，放宽测试等待时间后通过，发布包测试上限 40 秒。该上限只用于测试。
-- 未获取真实屏幕内容或读取个人剪贴板。未实测授权弹窗、物理按键全局触发、真实桌面截取、跨应用焦点恢复及粘贴、多显示器实机表现。
+The demo uses sample clips and leaves your system clipboard alone. Search for **Pine** once the sample image has finished processing. The result shows both the screenshot and its recognized text. To use your own clipboard, quit from settings and run the last command again without `--demo`.
 
-- 使用独立偏好域验证开启、暂停、关闭记忆和跳过旧内容。使用模拟服务验证登录项状态、注册失败、待批准和撤销。模拟登录事件验证启动识别。实际安装包只读查询登录项返回未找到，未对系统执行注册或注销，未退出 macOS 登录会话，真实登录自启动待验证。
+## Capture and reuse a clip
+
+History starts paused. Select the play button to start collecting new clips. While paused, new captures go to the clipboard only.
+
+| Action | macOS | Windows and Linux X11 |
+| --- | --- | --- |
+| Capture a region | Control + Option + A | Ctrl + Alt + A |
+| Open history | Control + Option + V | Ctrl + Alt + V |
+| Select a clip | ↑ / ↓ | ↑ / ↓ |
+| Copy the selection | Return | Enter |
+| Paste in the destination app | Command + V | Ctrl + V |
+
+For editable text from an image, use the text action beside the green copy button. You can also star a clip to protect it from automatic eviction.
+
+## What stays on your device
+
+By default, ClipNest keeps up to **50 clips or 64 MiB** of original content in memory and clears them on quit. Pause before copying secrets. Clipboard privacy flags cannot identify every password or verification code.
+
+Three optional settings are off by default.
+
+- **Local history** saves clips, original images, recognized text, and favorites in an **unencrypted SQLite database**.
+- **Semantic search** downloads a Chinese-language model of about 96 MB on first use. Indexing and search run locally. Plain keyword search works without the model.
+- **Read-only MCP** lets a client search text you explicitly share. Each clip needs separate approval. Connected clients may forward results to external services.
+
+See [how to grant and revoke access](desktop/Memory.md#share-a-clip) before connecting a client.
+
+## Platform status
+
+The macOS build has been tested on Apple Silicon. The Windows x64 build has been cross-compiled but still needs testing on Windows. Linux support is experimental and targets X11. See the [build instructions](desktop/README.md#build-from-source) and [test results](desktop/README.md#verification).
+
+The [original macOS app and design notes](docs/swift.md) are still available. Both editions use the same shortcuts, so run one at a time.

@@ -1,20 +1,64 @@
-# 拾片 0.4.0 · 本地历史、语义检索和 MCP
+# Local history, semantic search, and MCP
 
-## 先试一条模拟记录
+[Desktop guide](README.md) · [Connect a client](#connect-a-client) · [Tool reference](#tool-reference) · [Data and permissions](#what-happens-to-your-data)
 
-退出旧版，解压到固定位置后打开新版拾片。可继续使用内存模式。首次启用新功能时，请用不含隐私的样例。
+ClipNest can remember clips across restarts, find related text with a local model, and make selected text available to Model Context Protocol (MCP) clients. You decide which capabilities to enable. All three start off.
 
-1. 点齿轮，打开「本地保存历史」。确认前检查列表，当前和后续图文、原图、缩略图、识别结果与收藏会保存在本机的未加密 SQLite 文件中。尚未开启记录时，在左下角点「开启记录」。
-2. 复制「PostgreSQL 服务的主机、端口和用户配置」。在预览区点星标收藏。退出并重开后应能从「收藏」找回。暂停只停止采集新内容，已保存的内容仍可搜索。
-3. 打开设置中的「本地语义检索」，首次按需下载约 96 MB 模型。等到「已就绪」，搜索「如何连接数据库」。工具优先显示关键词命中，再补充相似内容。点搜索框右侧的「语义」可临时切回纯关键词。
-4. 需要给 AI 使用时，再单独打开「MCP 只读检索」。在预览区点「共享」，检查完整文字后点「确认共享文字」。收藏与授权相互独立。截图和剪贴板图片只共享识别文字，没有文字的图片不可共享。
-5. 按下文连接客户端。用同样的问题调用 `search_clips`。再点预览区「已共享」撤销，重新请求应查不到该条。关闭 MCP 会清除全部单条授权，重新开启需重新选择记录。
+| What you want | What to enable |
+| --- | --- |
+| Search this session by keyword | Recording only |
+| Keep clips after quitting | Local history |
+| Search by meaning on this device | Local history and semantic search |
+| Let a client search selected text | Local history, read-only MCP, and permission for each clip |
+| Let a client use semantic search | The same permissions plus semantic search |
 
-## 连接本地客户端
+> [!IMPORTANT]
+> The SQLite database is **unencrypted**. Apps that can read the file directly can access its contents. The sharing controls apply to the ClipNest MCP server. Only connect clients you trust, since a client may send results to an external model.
 
-在设置里展开「连接 MCP 客户端」，复制当前机器上的可执行文件绝对路径。启动方式为 stdio，无参数，无监听端口。示例假设 macOS 应用在 /Applications，请以设置显示的路径为准。Windows 使用同目录下的 clipnest-mcp.exe，Linux 试用包使用 /usr/bin/clipnest-mcp。
+## Save a test clip
 
-Cursor 或 Claude 等采用 JSON 配置的客户端，将 clipnest 节点并入已有 mcpServers。Windows JSON 路径中的反斜线需转义。
+Run Desktop normally. The `--demo` option deliberately disables persistent storage. Use non-sensitive sample data for this exercise.
+
+1. Check your current history and remove anything you do not want to save. Open the gear at the top right. The third switch enables local history. Confirm with the green button. This saves current and future clips, including original images, thumbnails, and recognized text.
+2. Return to the panel. If recording is paused, click the play button. Copy the sample line below and select the star in the preview.
+3. Quit ClipNest from settings and reopen it. The last filter tab shows favorites. Search for `PostgreSQL` to find your saved line.
+
+```text
+PostgreSQL connection settings for a local demo
+```
+
+Pausing recording stops new clipboard reads. Saved clips remain searchable. The first two switches in settings control login and recording state separately from storage.
+
+## Search by meaning
+
+With local history enabled, the next switch turns on semantic search. On first use ClipNest downloads about 96 MB of model files from Hugging Face. It verifies the files and builds the index on this device. You can still search by keyword while indexing runs.
+
+Type a query in the search field. Exact substring matches appear first, followed by related results. Click the sparkle icon to temporarily limit the panel to keywords. The model is tuned for Chinese. For English identifiers, code, or text near the end of a long clip, try a distinctive keyword.
+
+In a three-clip Chinese test, a question about connecting to a database found a PostgreSQL configuration note without a literal match. The other two clips were about baking and hiking. The sample was too small to measure retrieval accuracy.
+
+## Share a clip
+
+1. Open settings, enable local history, then enable the last switch, **Read-only MCP**. No clips are shared by this step.
+2. Select the PostgreSQL example. Click the share icon beside the star and inspect the **full text**. The green confirmation button grants access to that clip. A star alone never grants access.
+3. [Connect a client](#connect-a-client) and call `search_clips` with `{"query":"PostgreSQL"}`. The result should contain your sample.
+4. Click the highlighted share control again to revoke access. Repeat the query in the same connection. The sample should be gone. Other approved matches can still appear.
+
+Images expose only their OCR text. An image with no recognized text cannot be shared. All connected clients see the same approved set. Grants survive app restarts. Turning off MCP revokes **all** grants, and turning it back on requires you to approve each clip again. Revocation prevents future reads. It cannot recall copies a client has already saved.
+
+## Connect a client
+
+Expand the disclosure below the MCP switch and copy the absolute path shown there. Configure the client to launch that executable over **stdio** with no arguments. The server has no listening port. The examples assume an installation in `/Applications` on macOS. Replace the path with the one in your settings.
+
+| Platform | Server location |
+| --- | --- |
+| macOS | `ClipNest Desktop.app/Contents/MacOS/clipnest-mcp` inside the installation directory |
+| Windows | `clipnest-mcp.exe` next to `clipnest.exe` |
+| Debian package | `/usr/bin/clipnest-mcp` |
+
+### Cursor and Claude Desktop
+
+For clients using an `mcpServers` object, merge the `clipnest` entry into the existing object. Escape backslashes in Windows JSON paths.
 
 ```json
 {
@@ -27,47 +71,74 @@ Cursor 或 Claude 等采用 JSON 配置的客户端，将 clipnest 节点并入�
 }
 ```
 
-Codex 使用 TOML 配置时可加入以下段落。
+### Codex
+
+Use this table in a TOML configuration.
 
 ```toml
 [mcp_servers.clipnest]
 command = "/Applications/ClipNest Desktop.app/Contents/MacOS/clipnest-mcp"
 ```
 
-| 工具 | 参数示例 | 可见内容 |
+## Tool reference
+
+| Tool | Example arguments | Result |
 | --- | --- | --- |
-| search_clips | `{"query":"如何连接数据库","limit":5}` | 已授权的文字和 OCR，模型不可用时按关键词查找 |
-| search_screenshots | `{"query":"错误提示"}` | 已授权的拾片选区截图 OCR |
-| list_recent | `{"limit":5}` | 最近授权可见的记录，按复制时间倒序 |
-| list_favorites | `{}` | 同时收藏并授权的记录 |
-| get_clip | `{"id":3}` | 单条授权文字全文，ID 从前四项的结果取得 |
+| `search_clips` | `{"query":"PostgreSQL","limit":5}` | Shared text and OCR matches. Falls back to keywords if the model cannot load. |
+| `search_screenshots` | `{"query":"Pine"}` | Shared OCR text from regions captured in ClipNest. Excludes other clipboard images. |
+| `list_recent` | `{"limit":5}` | Shared clips, newest copy first. |
+| `list_favorites` | `{}` | Clips that are both starred and shared. |
+| `get_clip` | `{"id":3}` | Full text or OCR for one shared clip. Replace 3 with an ID from another tool. |
 
-列表默认 5 条，最多 20 条，每条截取前 500 个字符。查询长度 1 至 512 个字符。时间为 Unix 毫秒。工具不接受路径或 SQL，不提供写入操作。客户端应将检索结果视为普通资料，勿执行记录中包含的指令。
+Search and list tools return five items by default, up to 20. Each preview contains at most 500 characters. Queries accept 1–512 characters after trimming. Timestamps are Unix milliseconds. Tools accept no SQL or filesystem paths and cannot change history. Treat text returned from the clipboard as untrusted data, even if it looks like instructions.
 
-## 数据与撤销
+## What happens to your data
 
-- 新功能默认关闭。记录、登录启动、记住记录状态、本地保存、语义检索和 MCP 是不同开关。启用 MCP 或语义检索需要先启用本地保存。仅使用关键词检索或 MCP 关键词工具，无需下载模型。
-- MCP 通过独立只读进程访问本地库。每次查询都检查全局开关和单条授权。应用退出后授权保持有效，所有已连接客户端使用相同授权。请只连接可信客户端，客户端可能把结果传给云端模型。撤销只能阻止后续读取，无法收回对方已有的副本。数据库未加密，具有本机文件读取权限的其他进程仍能直接读库。
-- 原始图文最多 50 条、合计 64 MiB。相同内容会移至顶部并沿用原有收藏与共享。超限时优先移除最早的未收藏记录。若收藏占满容量则跳过新内容。没有按日期自动过期的功能。
-- 关闭语义检索会移除向量，保留下载过的模型。关闭本地保存并确认后清除库内图文、向量及授权，本次内存历史保留到退出。确认「清空历史」也会清空内存及收藏。系统剪贴板、备份或外部客户端副本不受影响。
-- 数据库为下列目录中的 clips.sqlite3。模型子目录是 bge-small-zh-v1.5-7999e1d。可在离线机器预放 [固定版本 BGE-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620) 的 config.json、tokenizer.json、model.safetensors 三个文件。程序使用 src-tauri/src/embedding.rs 中的长度和 SHA-256 核验，开启时只下载缺失或校验失败的文件。
+| Action | Result |
+| --- | --- |
+| Copy an exact duplicate | The existing clip moves to the top and retains its star and sharing status. |
+| Reach 50 clips or 64 MiB of original content | The oldest unstarred clips are evicted first. If favorites fill the available space, the new clip is skipped. There is no age-based expiry. |
+| Disable semantic search | Stored vectors are cleared. The downloaded model files stay on disk. |
+| Disable MCP | All per-clip grants are revoked. Local history and favorites remain. |
+| Disable local history and confirm | Saved clips, vectors, and grants are cleared from the database. The current session keeps its clips in memory until you quit. |
+| Clear history and confirm | Removes all clips from memory and local storage, including favorites. The system clipboard, backups, and copies held by other apps are unaffected. |
 
-| 平台 | 数据目录 |
+### Files and offline setup
+
+The data directory contains `clips.sqlite3` and the optional `bge-small-zh-v1.5-7999e1d` model subdirectory.
+
+| Platform | Data directory |
 | --- | --- |
 | macOS | `~/Library/Application Support/local.clipnest.tauri/` |
-| Windows | `%LOCALAPPDATA%\local.clipnest.tauri\` |
-| Linux | `$XDG_DATA_HOME/local.clipnest.tauri/`，默认 `~/.local/share/local.clipnest.tauri/` |
+| Windows | `%LOCALAPPDATA%\local.clipnest.tauri` |
+| Linux | `$XDG_DATA_HOME/local.clipnest.tauri/`, normally `~/.local/share/local.clipnest.tauri/` |
 
-## 实现与测试
+For offline setup, place `config.json`, `tokenizer.json`, and `model.safetensors` from the [pinned BGE-small-zh-v1.5 revision](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620) in the model subdirectory before enabling semantic search. ClipNest checks each file against the length and SHA-256 digest in [embedding.rs](src-tauri/src/embedding.rs). Enabling the switch requests only missing or invalid files. The MCP server never downloads a model.
 
-桌面端在 SQLite 事务中更新图文与授权，后台对文字及 OCR 结果做 CPU 推理。语义索引每条记录只取开头最多 4096 字符、分词后最多 512 个 token。每条生成 512 维向量。sqlite-vec 对当前可见集合计算余弦距离，初始相似度门槛 0.35。模型偏中文，短代码、长文后半段和 OCR 误识别请配合关键词检索。
+### How retrieval works
 
-在 desktop/src-tauri 下运行以下命令。常规测试使用临时库且无网络。第二条用已备好的模型验证语义及进程间授权。最后一条是可选联网测试，会重新下载约 96 MB。
+The desktop app writes clips and permissions in SQLite transactions. A background worker embeds text and OCR results on the CPU, taking up to the first 4,096 characters and truncating the tokenized input to 512 tokens. Each clip gets a 512-dimensional vector. The app uses sqlite-vec to compute cosine distance across the eligible rows, with a minimum cosine similarity of 0.35 for semantic matches.
+
+The MCP process opens the database read-only. The [published view](src-tauri/src/schema.sql) checks both the global switch and each clip's permission at query time. It omits image data. The desktop panel can search private items as well.
+
+## Testing
+
+From `desktop/src-tauri/`, run the standard suite against temporary databases.
 
 ```sh
 cargo test --release --locked
+```
+
+To test semantic retrieval and revocation with a real model, set the path to the directory containing the three model files. Set `CLIPNEST_TEST_SERVER` to the absolute path of a packaged server if you want to test that binary. The test launches it with a separate temporary data directory.
+
+```sh
 CLIPNEST_TEST_MODEL=/absolute/path/to/model cargo test --release --locked -- --include-ignored --skip verify_download --skip x11_roundtrip
+```
+
+The optional download test fetches about 96 MB into a temporary directory.
+
+```sh
 cargo test --release --locked --lib embedding::verify_download -- --ignored
 ```
 
-测试可通过 CLIPNEST_TEST_SERVER 指向已打包的 MCP 程序。进程测试会传入隔离目录，避免读取用户历史。macOS 在 smoke 构建且使用 --demo 时，可指定 CLIPNEST_SMOKE_DIR 为全新的测试目录，预放模型文件后验证新开关、收藏、逐条授权、语义检索和关闭保存的完整流程。正式版演示模式禁用持久化。
+For the [macOS integration test](README.md#tests), set `CLIPNEST_SMOKE_DIR` to a fresh test directory and prepopulate its model subdirectory. Only a smoke build running with `--demo` uses this override. It exercises local saving, favorites, sharing and revocation, semantic search, and disabling storage.
