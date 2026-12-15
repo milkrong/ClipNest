@@ -322,3 +322,92 @@ impl Reader {
 }
 #[cfg(test)]
 include!("memory_tests.rs");
+
+impl History {
+    pub fn pending(&self) -> Result<Option<(u64, String)>> {
+        use rusqlite::OptionalExtension;
+        let Some(db) = self.store.as_ref().filter(|db| db.semantic) else {
+            return Ok(None);
+        };
+        Ok(db.conn.query_row("SELECT id,body FROM clips WHERE embedding IS NULL AND length(body)>0 ORDER BY copied DESC,id DESC LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional()?)
+    }
+    pub fn vector(&self, id: u64, text: &str, vector: &[u8]) -> Result<()> {
+        if let Some(db) = self.store.as_ref().filter(|db| db.semantic) {
+            db.conn.execute(
+                "UPDATE clips SET embedding=?1 WHERE id=?2 AND body=?3 AND embedding IS NULL",
+                params![vector, id, text],
+            )?;
+        }
+        Ok(())
+    }
+    pub fn ranked_ids(&self, query: &str, vector: &[u8]) -> Result<Vec<u64>> {
+        let db = self
+            .store
+            .as_ref()
+            .filter(|db| db.semantic)
+            .ok_or_else(|| anyhow!("语义检索未开启"))?;
+        Ok(
+            rank(&db.conn, Scope::Desktop, query, false, 50, Some(vector))?
+                .into_iter()
+                .map(|h| h.id)
+                .collect(),
+        )
+    }
+}
+impl Reader {
+    pub fn semantic_enabled(&self) -> Result<bool> {
+        Ok(self.0.query_row(
+            "SELECT persist AND mcp AND semantic FROM settings WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+    pub fn search(
+        &self,
+        query: &str,
+        shots: bool,
+        limit: u32,
+        vector: Option<&[u8]>,
+    ) -> Result<Vec<Hit>> {
+        rank(
+            &self.0,
+            Scope::Published,
+            query,
+            shots,
+            limit.clamp(1, 20),
+            vector,
+        )
+    }
+}
+enum Scope {
+    Desktop,
+    Published,
+}
+// At most 50 rows: scan the authorized set directly, without a second persistent index.
+fn rank(
+    conn: &Connection,
+    scope: Scope,
+    query: &str,
+    shots: bool,
+    limit: u32,
+    vector: Option<&[u8]>,
+) -> Result<Vec<Hit>> {
+    let source = match scope {
+        Scope::Published => "published",
+        Scope::Desktop => "clips",
+    };
+    let sql = format!(
+        "WITH candidates AS MATERIALIZED (
+        SELECT id,kind,copied,substr(body,1,500) AS excerpt,favorite,
+            instr(lower(body),lower(?1))>0 AS literal,
+            CASE WHEN ?2 IS NOT NULL AND embedding IS NOT NULL
+                 THEN vec_distance_cosine(embedding,?2) END AS distance
+        FROM {source} WHERE (?3=0 OR kind='shot') AND length(body)>0)
+        SELECT id,kind,copied,excerpt,favorite FROM candidates
+        WHERE literal OR distance<=0.65
+        ORDER BY literal DESC,distance ASC NULLS LAST,copied DESC,id DESC LIMIT ?4"
+    );
+    let mut st = conn.prepare(&sql)?;
+    let rows = st.query_map(params![query, vector, shots, limit], hit)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
