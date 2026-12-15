@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -32,11 +33,17 @@ def windows(target, output):
     name = f"ClipNest-Desktop-{version()}-Windows-x64"
     loader = target / "WebView2Loader.dll"
     if not loader.is_file():
-        # MSVC can link the loader statically. The crate also ships the x64 DLL.
-        candidates = list(target.glob("build/webview2-com-sys-*/out/x64/WebView2Loader.dll"))
-        if not candidates or len({p.read_bytes() for p in candidates}) != 1:
-            raise SystemExit("Expected a unique x64 WebView2 loader. Use a clean build.")
-        loader = candidates[0]
+        # MSVC links statically. Resolve the DLL from the locked crate instead
+        # of relying on Cargo's internal build directory layout.
+        metadata = json.loads(subprocess.check_output([
+            "cargo", "metadata", "--format-version", "1", "--locked",
+            "--filter-platform", "x86_64-pc-windows-msvc",
+        ], cwd=TAURI))
+        crates = [Path(p["manifest_path"]).parent for p in metadata["packages"]
+                  if p["name"] == "webview2-com-sys"]
+        if len(crates) != 1:
+            raise SystemExit("Expected one locked webview2-com-sys dependency.")
+        loader = crates[0] / "x64" / "WebView2Loader.dll"
     files = [target / "clipnest.exe", target / "clipnest-mcp.exe", loader]
     for file in files:
         data = file.read_bytes()
