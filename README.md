@@ -1,6 +1,6 @@
 # 拾片 ClipNest
 
-新版 [ClipNest Desktop 0.3.0](desktop/README.md) 使用 Tauri 2、Rust 和 React，优先支持 macOS 与 Windows，另有 Linux X11 实验适配。构建、快捷键与试用说明见桌面版目录。两版使用相同的默认快捷键，请避免同时运行。
+新版 [ClipNest Desktop 0.4.0](desktop/README.md) 使用 Tauri 2、Rust 和 React，优先支持 macOS 与 Windows，另有 Linux X11 实验适配。支持可选的[本地保存、语义检索与只读 MCP](desktop/Memory.md)。构建、快捷键与试用说明见桌面版目录。两版使用相同的默认快捷键，请避免同时运行。
 
 ## Swift 原生版 0.2.0
 
