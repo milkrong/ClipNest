@@ -24,3 +24,5 @@ CREATE VIEW IF NOT EXISTS published AS
 SELECT id,kind,copied,body,favorite,embedding FROM clips
 WHERE shared=1 AND length(body)>0 AND EXISTS
 (SELECT 1 FROM settings WHERE singleton=1 AND persist=1 AND mcp=1);
+CREATE INDEX IF NOT EXISTS pending_embeddings ON clips(copied DESC,id DESC)
+WHERE embedding IS NULL AND length(body)>0;

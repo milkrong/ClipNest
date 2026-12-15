@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use clipnest::history;
+use clipnest::{embedding, history, memory};
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod native;
@@ -9,6 +9,7 @@ mod native;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod native;
+mod semantic;
 use history::{Content, Entry, History};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
@@ -43,6 +44,8 @@ struct Model {
     history: History,
     prefs: Preferences,
     path: PathBuf,
+    root: Option<PathBuf>,
+    installing: bool,
     demo: bool,
     busy: bool,
     notice: String,
@@ -91,6 +94,14 @@ impl Model {
 #[derive(Serialize)]
 struct Snapshot {
     items: Vec<Entry>,
+    storage_available: bool,
+    persistent: bool,
+    mcp: bool,
+    semantic: bool,
+    installing: bool,
+    ready: bool,
+    pending: usize,
+    server: Option<PathBuf>,
     recording: bool,
     remember: bool,
     login: bool,
@@ -105,6 +116,22 @@ fn snapshot(app: AppHandle) -> Snapshot {
     let m = state.lock().unwrap();
     Snapshot {
         items: m.history.items.clone(),
+        storage_available: m.root.is_some(),
+        persistent: m.history.persistent(),
+        mcp: m.history.mcp(),
+        semantic: m.history.semantic(),
+        installing: m.installing,
+        ready: m
+            .root
+            .as_ref()
+            .is_some_and(|p| embedding::present(&p.join(embedding::DIRECTORY))),
+        pending: m.history.pending_count().unwrap_or_default(),
+        server: std::env::current_exe()
+            .ok()
+            .map(|path| {
+                path.with_file_name(format!("clipnest-mcp{}", std::env::consts::EXE_SUFFIX))
+            })
+            .filter(|p| p.is_file()),
         recording: m.history.seen.is_some(),
         remember: m.prefs.restore.is_some(),
         login: !m.demo && app.autolaunch().is_enabled().unwrap_or(false),
@@ -234,6 +261,7 @@ fn capture(app: &AppHandle) {
 #[tauri::command]
 fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> Result<(), String> {
     match op.as_str() {
+        "semantic" if value == Some(true) => return semantic::install(app),
         "hide" => {
             hide(&app);
             return Ok(());
@@ -253,6 +281,25 @@ fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> 
     m.notice.clear();
     match op.as_str() {
         "toggle" => m.toggle()?,
+        "persist" => {
+            if m.installing {
+                return Err("请等待模型加载".into());
+            }
+            let path = m
+                .root
+                .as_ref()
+                .ok_or("本次会话无法写入历史")?
+                .join(memory::FILE);
+            m.history.persist(&path, value.ok_or("缺少保存设置")?)?;
+        }
+        "favorite" => m
+            .history
+            .favorite(id.ok_or("缺少记录 ID")?, value.ok_or("缺少收藏状态")?)?,
+        "mcp" => m.history.allow_mcp(value.ok_or("缺少 MCP 设置")?)?,
+        "share" => m
+            .history
+            .share(id.ok_or("缺少记录 ID")?, value.ok_or("缺少授权状态")?)?,
+        "semantic" if value == Some(false) => m.history.allow_semantic(false)?,
         "remember" => {
             let prev = m.prefs.restore;
             m.prefs.restore = value.filter(|v| *v).map(|_| m.history.seen.is_some());
@@ -368,7 +415,12 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![snapshot, perform, preview])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            perform,
+            preview,
+            semantic::ranked
+        ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -389,6 +441,10 @@ fn main() {
                 }
             }
             if demo {
+                #[cfg(feature = "smoke")]
+                {
+                    m.root = std::env::var_os("CLIPNEST_SMOKE_DIR").map(PathBuf::from);
+                }
                 m.toggle()?;
                 for line in [
                     "https://example.org/design",
@@ -403,10 +459,25 @@ fn main() {
                     true,
                 )?;
             } else {
+                match memory::home()
+                    .and_then(|root| Ok((History::restore(&root.join(memory::FILE))?, root)))
+                {
+                    Ok((history, root)) => {
+                        m.history = history;
+                        m.root = Some(root);
+                    }
+                    Err(_) => {
+                        m.notice =
+                            "本地历史读取失败。本次仅使用内存，请检查数据目录和 MCP 授权状态。"
+                                .into()
+                    }
+                }
                 m.prefs = Preferences::load(&m.path);
                 m.start();
             }
             app.manage(Mutex::new(m));
+            app.manage(embedding::Cache::default());
+            semantic::worker(app.handle().clone());
             for (key, shot) in [("Control+Alt+A", true), ("Control+Alt+V", false)] {
                 if app
                     .global_shortcut()

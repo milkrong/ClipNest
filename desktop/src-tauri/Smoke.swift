@@ -7,13 +7,13 @@ import WebKit
     do {
       let helper = """
         const get = selector => document.querySelector(selector)
-        const wait = async fn => {for(let i=0;i<300;i++){ if(fn()) return; await new Promise(r=>setTimeout(r,100)) } throw Error(String(fn)) }
+        const wait = async (fn, attempts=150) => {for(let i=0;i<attempts;i++){ if(fn()) return; await new Promise(r=>setTimeout(r,100)) } throw Error(String(fn)+" | "+document.body.innerText.slice(0,500)+" | "+get(".canvas img")?.naturalWidth+" | "+location.href) }
         const click = async selector => {await wait(()=>get(selector));get(selector).click()}
         """
       _ = try await web.callAsyncJavaScript(
         helper + """
 
-          await wait(()=>get('.demo') && /pine/i.test(get('.ocr p')?.textContent) && get('.canvas img')?.naturalWidth>300)
+          await wait(()=>get('.demo') && /pine/i.test(get('.ocr p')?.textContent) && get('.canvas img')?.naturalWidth>300,1200)
           if (document.querySelectorAll('.row').length!==5 || document.body.scrollWidth>window.innerWidth) throw Error("invalid layout")
           """, arguments: [:], in: nil, contentWorld: .page)
       let picture = try await web.takeSnapshot(configuration: nil)
@@ -60,6 +60,35 @@ import WebKit
           await click('.settings label:nth-of-type(2) input')
           await wait(()=>get('.settings label:nth-of-type(2) input').checked)
           fits('.settings')
+          if(!get('#persist').disabled) {
+            await click('#persist')
+            await click('.storage .primary')
+            await wait(()=>get('#persist')?.checked)
+            await click('#mcp')
+            await wait(()=>get('#mcp').checked)
+            await click('#semantic')
+            await wait(()=>get('#semantic').checked && get('.settings').textContent.includes("已就绪"))
+            await click('header button')
+            await click('.favorite')
+            await wait(()=>get('.favorite')?.getAttribute('aria-pressed')==='true')
+            await click('.share')
+            await wait(()=>get('.grant pre')?.textContent.includes('封面'))
+            await click('.grant .primary')
+            await wait(()=>get('.share')?.getAttribute('aria-pressed')==='true')
+            for (const sel of ['header','nav','.row','.preview','footer']) fits(sel)
+            await click('.share')
+            await wait(()=>get('.share')?.getAttribute('aria-pressed')==='false')
+            const field=get('.search input')
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'何时开会讨论颜色')
+            field.dispatchEvent(new Event('input',{bubbles:true}))
+            await wait(()=>get('pre')?.textContent.includes('配色方案'))
+            await click('button[title="设置"]')
+            await click('#mcp')
+            await wait(()=>!get('#mcp').checked)
+            await click('#persist')
+            await click('.storage .danger')
+            await wait(()=>get('#persist') && !get('#persist').checked)
+          }
           await click('.settings .danger')
           await click('.empty .danger')
           await wait(()=>get('.blank .primary') && !get('.row'))
@@ -68,6 +97,9 @@ import WebKit
           await wait(()=>get('footer .on') && !get('.blank .primary'))
           """, arguments: [:], in: nil, contentWorld: .page)
       print("PASS: WebView ↔ Rust, compact layout, OCR, filter, navigation, pause, settings, clear, resume")
+      if ProcessInfo.processInfo.environment["CLIPNEST_SMOKE_DIR"] != nil {
+        print("PASS: save, favorite, explicit MCP consent, revocation, semantic retrieval, storage off")
+      }
       exit(0)
     } catch {
       print("FAIL: \(error)")

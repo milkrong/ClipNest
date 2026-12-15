@@ -10,6 +10,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Link2,
+  Star,
+  Sparkles,
+  Share2,
   Scan,
   Settings,
   ArrowLeft,
@@ -27,6 +30,7 @@ import {
 } from "lucide-react";
 import { Category, Entry, filter, labels, selected, Snapshot } from "./search";
 import "./style.css";
+import { MemorySettings } from "./MemorySettings";
 const time = (n: number) =>
   new Date(n).toLocaleTimeString("zh-CN", {
     hour: "2-digit",
@@ -57,7 +61,37 @@ function App() {
   const [query, setQuery] = useState("");
   const [category, setCat] = useState<Category>("all");
   const [id, select] = useState<number>();
-  const [page, setPage] = useState<"list" | "settings" | "clear">("list");
+  const [page, setPage] = useState<
+    "list" | "settings" | "clear" | "storage" | "share"
+  >("list");
+  const [grant, setGrant] = useState<number>();
+  const [useAI, setUseAI] = useState(true);
+  const [rank, setRank] = useState<{ query: string; ids: number[] }>();
+  const ai = !!data?.semantic && useAI;
+  const liveQuery = ai && page === "list" ? query.trim() : "";
+  const sharing = data?.items.find((e) => e.id === grant);
+  const back = page === "clear" || page === "storage" ? "settings" : "list";
+  useEffect(() => {
+    setRank(undefined);
+    if (!liveQuery) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      invoke<number[]>("ranked", { query: liveQuery })
+        .then((ids) => {
+          if (live) setRank({ query: liveQuery, ids });
+        })
+        .catch((e) => {
+          if (live) {
+            setError(String(e));
+            setRank({ query: liveQuery, ids: [] });
+          }
+        });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [liveQuery, data?.pending]);
   const [error, setError] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const active = useRef<HTMLButtonElement>(null);
@@ -95,14 +129,23 @@ function App() {
     };
   }, [load]);
   const items = useMemo(
-    () => filter(data?.items || [], category, query),
-    [data?.items, category, query],
+    () =>
+      filter(
+        data?.items || [],
+        category,
+        query,
+        liveQuery && rank?.query === liveQuery ? rank.ids : [],
+      ),
+    [data?.items, category, query, liveQuery, rank],
   );
   const entry = selected(items, id);
   async function act(op: string, item?: number, value?: boolean) {
     setError("");
     try {
       await invoke("perform", { op, id: item, value });
+      if (op === "persist") setPage("settings");
+      if (op === "share") setPage("list");
+      if (op === "semantic" && value) setUseAI(true);
       if (["copy", "ocr", "hide", "clear"].includes(op)) reset();
       if (["remove", "toggle"].includes(op)) search.current?.focus();
       await load();
@@ -123,7 +166,7 @@ function App() {
       if (e.key === "Escape") {
         e.preventDefault();
         if (page !== "list") {
-          setPage(page === "clear" ? "settings" : "list");
+          setPage(back);
           return;
         }
         if (query) {
@@ -187,7 +230,7 @@ function App() {
                 spellCheck={false}
                 autoComplete="off"
                 aria-label="搜索"
-                placeholder="搜索剪贴板或图中文字"
+                placeholder={ai ? "关键词或语义搜索" : "搜索剪贴板或图中文字"}
                 title="按文字、图中文字或尺寸搜索，↑↓ 选择，回车复制"
                 value={query}
                 onChange={(e) => {
@@ -195,6 +238,21 @@ function App() {
                   select(undefined);
                 }}
               />
+              {data.semantic && (
+                <button
+                  className="semantic"
+                  aria-pressed={ai}
+                  title={ai ? "语义检索已开启，点击仅用关键词" : "启用语义检索"}
+                  onClick={() => {
+                    setUseAI(!useAI);
+                    select(undefined);
+                    search.current?.focus();
+                  }}
+                >
+                  <Sparkles />
+                  {ai ? "语义" : ""}
+                </button>
+              )}
               {query && (
                 <button
                   aria-label="清除搜索"
@@ -229,11 +287,9 @@ function App() {
           </>
         ) : (
           <>
-            <button
-              onClick={() => setPage(page === "clear" ? "settings" : "list")}
-            >
+            <button onClick={() => setPage(back)}>
               <ArrowLeft />
-              {page === "clear" ? "返回设置" : "返回历史"}
+              {back === "settings" ? "返回设置" : "返回历史"}
             </button>
             <span className="spacer" />
             {demo}
@@ -306,6 +362,12 @@ function App() {
                         {e.text?.slice(0, 120).trim().split("\n")[0] ||
                           (e.kind === "shot" ? "选区截图" : "剪贴板图片")}
                       </strong>
+                      {e.favorite && (
+                        <Star className="marked" aria-label="已收藏" />
+                      )}
+                      {e.shared && (
+                        <Share2 className="published" aria-label="已共享文字" />
+                      )}
                       <time>{time(e.time)}</time>
                     </button>
                   ))}
@@ -316,7 +378,41 @@ function App() {
               <section className="preview" key={entry.id}>
                 <div className="line">
                   <span className="tag">{labels[entry.kind]}</span>
-                  {entry.info} <span className="spacer" />
+                  <span className="info">{entry.info}</span>
+                  <span className="spacer" />
+                  {data.mcp && (
+                    <button
+                      className="share"
+                      aria-pressed={entry.shared}
+                      title={
+                        entry.shared
+                          ? "撤销 MCP 共享"
+                          : text
+                            ? "共享文字给 MCP"
+                            : "没有可共享的文字"
+                      }
+                      disabled={!text?.trim()}
+                      onClick={() => {
+                        if (entry.shared) {
+                          void act("share", entry.id, false);
+                        } else {
+                          setGrant(entry.id);
+                          setPage("share");
+                        }
+                      }}
+                    >
+                      <Share2 />
+                      {entry.shared ? "已共享" : "共享"}
+                    </button>
+                  )}
+                  <button
+                    className="icon favorite"
+                    aria-pressed={entry.favorite}
+                    title={entry.favorite ? "取消收藏" : "收藏"}
+                    onClick={() => act("favorite", entry.id, !entry.favorite)}
+                  >
+                    <Star />
+                  </button>
                   <button
                     className="icon"
                     title="移除这条记录"
@@ -360,13 +456,18 @@ function App() {
                     ? data.recording
                       ? "等待第一条记录"
                       : "开启剪贴板历史"
-                    : "没有匹配的记录"}
+                    : liveQuery && !rank
+                      ? "正在本机检索…"
+                      : "没有匹配的记录"}
                 </h2>
                 <p>
                   {empty
                     ? data.recording
                       ? "在其他应用中复制图文，或按 " + mod + "A 框选截图。"
-                      : "只记录新复制的图文，退出即清空。\n复制密码等敏感内容前，请先暂停记录。"
+                      : (data.persistent
+                          ? "新复制的图文将保存在本机。"
+                          : "只记录新复制的图文，退出即清空。") +
+                        "\n复制密码等敏感内容前，请先暂停记录。"
                     : "试试其他关键词或类型。"}
                 </p>
                 {empty ? (
@@ -443,10 +544,15 @@ function App() {
               ? "下次启动会自动记录新复制的图文。"
               : "只记住开启或暂停，关闭此项后下次启动默认暂停。",
           )}
+          <MemorySettings
+            data={data}
+            act={act}
+            confirmStorage={() => setPage("storage")}
+          />
           <div className="setting">
             <div>
               <b>历史记录 · {data.items.length} / 50</b>
-              <p>原始图文合计上限 64 MiB，退出即清空。</p>
+              <p>原始图文上限 64 MiB，收藏不自动淘汰。</p>
             </div>
             <button
               className="danger"
@@ -474,10 +580,52 @@ function App() {
             </button>
           </div>
         </section>
+      ) : page === "share" ? (
+        <section className="empty grant">
+          <h2>
+            允许 MCP 读取以下{sharing?.kind === "text" ? "文字" : "识别结果"}？
+          </h2>
+          <p>
+            任何已连接的客户端都能读取全文，可能转发给云端模型。不会提供原图。
+          </p>
+          <pre>{sharing?.text || "此记录已移除"}</pre>
+          <div className="line">
+            <button onClick={() => setPage("list")}>取消</button>
+            <button
+              className="primary"
+              disabled={!sharing?.text}
+              onClick={() => act("share", grant, true)}
+            >
+              确认共享文字
+            </button>
+          </div>
+        </section>
+      ) : page === "storage" ? (
+        <section className="empty storage">
+          <h2>
+            {data.persistent
+              ? "关闭保存并移除本地副本？"
+              : "将历史保存在这台电脑？"}
+          </h2>
+          <p>
+            {data.persistent
+              ? "删除已保存的图文、收藏和向量，撤销所有 MCP 授权。当前历史仍在内存中，退出后清空。"
+              : "当前和今后的记录（含原图及识别结果）会写入未加密的 SQLite 数据库。请先移除敏感内容。MCP 默认关闭。"}
+          </p>
+          <div className="line">
+            <button onClick={() => setPage("settings")}>取消</button>
+            <button
+              className={data.persistent ? "danger" : "primary"}
+              onClick={() => act("persist", undefined, !data.persistent)}
+            >
+              {data.persistent ? "关闭并删除副本" : "确认保存"}
+            </button>
+          </div>
+        </section>
       ) : (
         <section className="empty">
           <h2>清空全部 {data.items.length} 条历史？</h2>
-          <p>无法撤销。系统剪贴板中的内容会保留。</p>
+          <p>包含收藏及共享记录。无法撤销，系统剪贴板中的内容会保留。</p>
           <div className="line">
             <button onClick={() => setPage("settings")}>取消</button>
             <button className="danger" onClick={() => act("clear")}>

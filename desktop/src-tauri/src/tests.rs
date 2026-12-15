@@ -117,3 +117,38 @@ fn x11_roundtrip() {
         .to_lowercase()
         .contains("pine"));
 }
+
+#[test]
+fn persistence_off_revokes_but_keeps_session() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join(memory::FILE);
+    let mut h = enabled();
+    h.insert(sample(), true).unwrap();
+    h.finish(1, "Pine OCR".into()).unwrap();
+    h.persist(&file, true).unwrap();
+    h.allow_mcp(true).unwrap();
+    h.share(1, true).unwrap();
+    h.allow_semantic(true).unwrap();
+    let restored = History::restore(&file).unwrap();
+    assert_eq!(restored.items[0].payload(false).as_deref(), Some(&sample()));
+    assert!(restored.mcp() && restored.semantic() && restored.items[0].shared);
+    drop(restored);
+    h.persist(&file, false).unwrap();
+    assert_eq!(h.items.len(), 1);
+    assert!(!h.items[0].shared && !h.semantic() && !h.mcp());
+    assert!(!memory::Reader::open(&file).unwrap().enabled().unwrap());
+    assert!(History::restore(&file).unwrap().items.is_empty());
+    h.persist(&file, true).unwrap();
+    assert!(!h.mcp());
+}
+#[test]
+fn favorites_survive_automatic_eviction() {
+    let mut h = enabled();
+    h.insert(line("first"), false).unwrap();
+    h.favorite(1, true).unwrap();
+    for n in 0..55 {
+        h.insert(line(&n.to_string()), false).unwrap();
+    }
+    assert_eq!(h.items.last().unwrap().id, 1);
+    assert_eq!(h.items.len(), 50);
+}

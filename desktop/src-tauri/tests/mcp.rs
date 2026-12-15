@@ -121,6 +121,33 @@ fn stdio_tools_respect_live_consent() {
     assert!(call("list_recent", json!({"include_private":true})).is_none());
     h.share(2, false).unwrap();
     assert!(call("get_clip", json!({"id":2})).is_none());
+    if let Some(model_dir) = std::env::var_os("CLIPNEST_TEST_MODEL") {
+        use clipnest::embedding::{Encoder, DIRECTORY};
+        let source = std::path::Path::new(&model_dir);
+        let dir = root.path().join(DIRECTORY);
+        std::fs::create_dir(&dir).unwrap();
+        for name in ["model.safetensors", "config.json", "tokenizer.json"] {
+            std::fs::copy(source.join(name), dir.join(name)).unwrap();
+        }
+        let encoder = Encoder::load(&dir).unwrap();
+        h.allow_semantic(true).unwrap();
+        h.insert(
+            Content::Text("PostgreSQL 服务的主机、端口和用户配置".into()),
+            false,
+        )
+        .unwrap();
+        let (id, body) = h.pending().unwrap().unwrap();
+        let query = json!({"query":"如何连接数据库"});
+        h.vector(id, &body, &encoder.encode(&body, false).unwrap())
+            .unwrap();
+        assert_eq!(call("search_clips", query.clone()), Some(json!([])));
+        h.share(id, true).unwrap();
+        assert_eq!(call("search_clips", query.clone()).unwrap()[0]["id"], id);
+        assert_eq!(call("search_screenshots", query.clone()), Some(json!([])));
+        h.share(id, false).unwrap();
+        assert_eq!(call("search_clips", query), Some(json!([])));
+        eprintln!("PASS: MCP semantic search with real model and live revocation");
+    }
     h.allow_mcp(false).unwrap();
     assert!(call("list_recent", json!({})).is_none());
     drop(input);

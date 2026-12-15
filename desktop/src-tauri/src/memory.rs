@@ -62,7 +62,13 @@ impl Store {
             semantic: false,
         })
     }
-    fn write(&mut self, entries: &[Entry], next: u64, enabled: bool) -> Result<()> {
+    fn write(
+        &mut self,
+        previous: &[Entry],
+        entries: &[Entry],
+        next: u64,
+        enabled: bool,
+    ) -> Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute(
             "UPDATE settings SET seq=max(seq,?1),persist=?2,mcp=?3,semantic=?4 WHERE singleton=1",
@@ -77,6 +83,17 @@ impl Store {
             let mut touch=tx.prepare("UPDATE clips SET kind=?2,copied=?3,body=?4,favorite=?5,shared=?6,embedding=CASE WHEN body IS ?4 THEN embedding END WHERE id=?1")?;
             let mut add=tx.prepare("INSERT INTO clips(id,kind,copied,body,favorite,shared,png,thumb,info) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?;
             for entry in entries {
+                // Immutable payloads keep their ID. Avoid rewriting unchanged PNG blobs.
+                if previous.iter().any(|old| {
+                    old.id == entry.id
+                        && old.time == entry.time
+                        && old.kind == entry.kind
+                        && old.text == entry.text
+                        && old.favorite == entry.favorite
+                        && old.shared == entry.shared
+                }) {
+                    continue;
+                }
                 if touch.execute(params![
                     entry.id,
                     entry.kind,
@@ -200,10 +217,12 @@ impl History {
             if previous > self.next {
                 return Err("历史已变更，请重启应用".into());
             }
-            db.write(&self.items, self.next, true).map_err(reason)?;
+            db.write(&[], &self.items, self.next, true)
+                .map_err(reason)?;
             self.store = Some(db);
         } else if let Some(db) = &mut self.store {
-            db.write(&[], self.next, false).map_err(reason)?;
+            db.write(&self.items, &[], self.next, false)
+                .map_err(reason)?;
             self.store = None;
             for e in &mut self.items {
                 e.shared = false;
@@ -213,7 +232,8 @@ impl History {
     }
     pub(crate) fn commit(&mut self, items: Vec<Entry>) -> Result<(), String> {
         if let Some(db) = &mut self.store {
-            db.write(&items, self.next, true).map_err(reason)?;
+            db.write(&self.items, &items, self.next, true)
+                .map_err(reason)?;
         }
         self.items = items;
         Ok(())
@@ -236,7 +256,7 @@ impl History {
                 e.shared = false;
             }
         }
-        if let Err(err) = db.write(&items, self.next, true) {
+        if let Err(err) = db.write(&self.items, &items, self.next, true) {
             db.mcp = old;
             return Err(reason(err));
         }
@@ -247,7 +267,7 @@ impl History {
         let db = self.store.as_mut().ok_or("请先开启本地保存")?;
         let old = db.semantic;
         db.semantic = on;
-        if let Err(err) = db.write(&self.items, self.next, true) {
+        if let Err(err) = db.write(&self.items, &self.items, self.next, true) {
             db.semantic = old;
             return Err(reason(err));
         }
@@ -320,8 +340,6 @@ impl Reader {
         )?)
     }
 }
-#[cfg(test)]
-include!("memory_tests.rs");
 
 impl History {
     pub fn pending(&self) -> Result<Option<(u64, String)>> {
@@ -411,3 +429,19 @@ fn rank(
     let rows = st.query_map(params![query, vector, shots, limit], hit)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
+
+impl History {
+    pub fn pending_count(&self) -> Result<usize> {
+        let Some(db) = self.store.as_ref().filter(|db| db.semantic) else {
+            return Ok(0);
+        };
+        Ok(db.conn.query_row(
+            "SELECT count(*) FROM clips WHERE embedding IS NULL AND length(body)>0",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+}
+
+#[cfg(test)]
+include!("memory_tests.rs");

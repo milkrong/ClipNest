@@ -442,3 +442,82 @@ h2 {
 [role="alert"] button {
   padding: 3px;
 }
+.preview > .line {
+  gap: 4px;
+}
+.tag,
+.share,
+.preview button {
+  flex: none;
+}
+.info {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share {
+  padding: 0 5px;
+  gap: 4px;
+}
+.share[aria-pressed="true"],
+.semantic[aria-pressed="true"] {
+  color: var(--teal);
+  background: var(--mark);
+}
+.favorite[aria-pressed="true"] svg,
+.marked {
+  fill: currentColor;
+  color: var(--teal);
+}
+.row .marked,
+.row .published {
+  width: 12px;
+  height: 12px;
+  color: var(--teal);
+}
+.grant,
+.storage {
+  padding: 14px;
+}
+.grant pre,
+.connection code {
+  background: var(--paper);
+  border-radius: 6px;
+  padding: 8px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.grant pre {
+  width: 95%;
+  min-height: 30px;
+  flex: 0 1 auto;
+}
+.connection {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.connection summary {
+  cursor: pointer;
+  color: var(--teal);
+}
+.connection p {
+  margin: 6px 0;
+  line-height: 1.55;
+}
+.connection code {
+  display: block;
+}
+@media (max-width: 520px) {
+  nav {
+    padding: 0 4px;
+  }
+  nav button {
+    padding: 0 2px;
+  }
+  .preview {
+    padding-inline: 8px;
+  }
+  .capture kbd {
+    display: none;
+  }
+}

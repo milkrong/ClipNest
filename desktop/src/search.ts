@@ -1,7 +1,9 @@
-export type Category = "all" | "text" | "image" | "shot";
+export type Category = "all" | "text" | "image" | "shot" | "favorite";
 export type Entry = {
   id: number;
-  kind: Exclude<Category, "all">;
+  favorite: boolean;
+  shared: boolean;
+  kind: Exclude<Category, "all" | "favorite">;
   time: number;
   info: string;
   text: string | null;
@@ -9,6 +11,14 @@ export type Entry = {
 };
 export type Snapshot = {
   items: Entry[];
+  persistent: boolean;
+  storage_available: boolean;
+  mcp: boolean;
+  semantic: boolean;
+  pending: number;
+  ready: boolean;
+  installing: boolean;
+  server: string | null;
   login: boolean;
   remember: boolean;
   recording: boolean;
@@ -22,19 +32,37 @@ export const labels = {
   text: "文字",
   image: "图片",
   shot: "截图",
+  favorite: "收藏",
 };
-export function filter(items: Entry[], category: Category, query: string) {
+export function filter(
+  items: Entry[],
+  category: Category,
+  query: string,
+  ranked: number[] = [],
+) {
   const q = query.trim().toLocaleLowerCase();
-  return items.filter(
+  const eligible = items.filter(
     (e) =>
-      (category === "all" ||
-        e.kind === category ||
-        (category === "image" && e.kind === "shot")) &&
-      (!q ||
-        e.text?.toLocaleLowerCase().includes(q) ||
-        e.info.includes(q) ||
-        labels[e.kind].includes(q)),
+      category === "all" ||
+      e.kind === category ||
+      (category === "favorite" && e.favorite) ||
+      (category === "image" && e.kind === "shot"),
   );
+  if (!q) return eligible;
+  const literal = eligible.filter(
+    (e) =>
+      e.text?.toLocaleLowerCase().includes(q) ||
+      e.info.includes(q) ||
+      labels[e.kind].includes(q),
+  );
+  const remaining = new Map(eligible.map((e) => [e.id, e]));
+  literal.forEach((e) => remaining.delete(e.id));
+  for (const id of ranked) {
+    const hit = remaining.get(id);
+    if (hit) literal.push(hit);
+    remaining.delete(id);
+  }
+  return literal;
 }
 export function selected(items: Entry[], id?: number, step = 0) {
   let idx = Math.max(
