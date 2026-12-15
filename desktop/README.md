@@ -1,4 +1,4 @@
-# ClipNest Desktop 0.4.0
+# ClipNest Desktop 0.5.0
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
@@ -9,7 +9,7 @@ The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Si
 ## Using the panel
 
 1. **Start recording.** Press the play button in the empty panel or at the bottom left. ClipNest skips whatever is already on the clipboard. Use the pause button before copying passwords or verification codes.
-2. **Capture a region.** Use the shortcut below or the capture button beside the search field. Drag to select a region. ClipNest copies the image to the clipboard and adds it to history if recording is on. Press Esc to cancel.
+2. **Capture a region.** Use the shortcut below or the capture button beside the search field. Drag to select a region. The editor opens by default. Mark up the image or press Enter to copy it unchanged. Recording adds the confirmed image to history. Press Esc to cancel.
 3. **Find it again.** Open history and type a word from the screenshot. OCR runs locally in the background. While it works, you can find images by thumbnail or dimensions. The five tabs show all items, text, images (including screenshots), screenshots only, and favorites.
 4. **Reuse it.** Press Enter or double-click a result to copy the original. For editable text from an image, choose the button immediately left of the green copy button. Return to the destination app and paste. Pasting an image requires a destination that accepts images.
 
@@ -23,6 +23,21 @@ The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Si
 
 Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
 
+### Edit an image
+
+Capture a new region or select an image in history and click the pencil in the bottom bar. The demo capture button opens a sample image. The demo keeps your system clipboard unchanged.
+
+- Drag to draw an arrow, rectangle, ellipse, or freehand line. Choose a color and stroke size in the second row.
+- Choose the T icon and click the image. Type a label and click the image again to adjust its position. Press Enter to place it.
+- Drag with the dashed square tool to cover private details with an opaque block.
+- Drag with the crop tool to select the area to keep. Check the pixel dimensions and press Enter to apply. Esc cancels the pending selection.
+- Use the plus and minus buttons to zoom. Click the percentage to fit the image to the panel. Zoom affects only the preview.
+- Use Command + Z on macOS or Ctrl + Z elsewhere to undo. Hold Shift with the same shortcut to redo.
+
+Click the green button to copy the finished PNG. When recording is on, edits to a history image create a separate clip under the usual history limits. The new clip gets its own OCR result. Markup is flattened when you finish.
+
+**Privacy.** Canceling a new capture discards the draft. Only the confirmed image reaches the clipboard and history. Editing a previous clip leaves that original and any existing MCP permission in place. Redacting the copy does not revoke access to the original.
+
 ### Settings
 
 Open the gear in the top right. The switches appear in this order.
@@ -31,11 +46,12 @@ Open the gear in the top right. The switches appear in this order.
 | --- | --- |
 | Launch at login | Starts ClipNest in the menu bar or system tray with the panel hidden. Check the setting again after moving the app. |
 | Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
+| Open editor after capture | Enabled by default. Turn it off to copy new captures immediately. You can still edit images in history. |
 | Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
 | Local semantic search | Appears after local storage is enabled. Downloads a model of about 96 MB on first use. |
 | Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
 
-All five switches default to off on a fresh installation. Version 0.4 keeps the Desktop 0.3 app ID, `local.clipnest.tauri`, and its startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
+Only the editor switch starts enabled. Version 0.5 keeps the existing desktop app ID, `local.clipnest.tauri`, and your startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
 
 Use the star to favorite an item and the trash icon to remove it. The red action in settings clears all history after confirmation, including favorites and shared clips. See [storage and revocation](Memory.md#what-happens-to-your-data) for the effects of each switch.
 
@@ -54,7 +70,7 @@ Use Node.js 22, pnpm 10, stable Rust, and the native build tools for your operat
 | --- | --- |
 | macOS | Apple Silicon with macOS 15.4 or later and Xcode with the macOS 15.4 SDK or later. Allow screen recording when prompted for the first capture. |
 | Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and WebView2 Runtime. Install the OCR language packs you need. |
-| Linux preview | X11 with GTK 3, WebKitGTK 4.1, AppIndicator, librsvg, libxdo, D-Bus, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Tested on Debian 13 ARM64. Wayland is unsupported. |
+| Linux preview | X11 with GTK 3, WebKitGTK 4.1, AppIndicator, librsvg, libxdo, D-Bus, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Tested on Debian 13 ARM64. Wayland is unsupported. |
 
 ## Build from source
 
@@ -96,7 +112,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
 See [model and MCP tests](Memory.md#testing) for optional tests with a real model and a packaged server.
 
-**macOS integration test.** The smoke build uses a dedicated pasteboard and takes a snapshot of its own WebView. Run it from a scratch directory to keep the generated `Desktop.png` separate from the checked-in screenshot. Rebuild without the smoke feature before distributing.
+**macOS integration test.** The smoke build uses a dedicated pasteboard and takes a snapshot of its own WebView. Run it from a scratch directory to keep the generated `Desktop.png` and `Editor.png` separate from the checked-in screenshot. Rebuild without the smoke feature before distributing.
 
 ```sh
 cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol,smoke --bin clipnest
@@ -122,6 +138,10 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml
 | [Linux](src-tauri/src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
 ## Verification
+
+### Desktop 0.5.0
+
+The macOS WebView test uses a sample image and a separate pasteboard. It verifies the full-resolution PNG after zoom, crop, undo, redo, drawing, text placement, and opaque masking. It also covers cancellation, paused recording, history edits, and immediate copy mode.
 
 ### Desktop 0.4.0
 

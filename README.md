@@ -1,6 +1,6 @@
 # ClipNest
 
-ClipNest is a desktop screenshot and clipboard manager. Capture a region, copy something else, then find the screenshot by typing a word you remember from it. You can copy the original image or just the text that ClipNest recognized.
+ClipNest is a desktop screenshot and clipboard manager. Capture a region, annotate it, then find it later by typing a word you remember from it. You can copy the original image or just the text that ClipNest recognized.
 
 **[Download the latest release](https://github.com/milkrong/ClipNest/releases/latest)** · macOS (Apple Silicon) · Windows (x64) · Linux (ARM64, X11 preview)
 
@@ -10,7 +10,7 @@ ClipNest is a desktop screenshot and clipboard manager. Capture a region, copy s
 
 ## Try the demo
 
-**ClipNest Desktop 0.4.0** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
+**ClipNest Desktop 0.5.0** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
 
 Install [the prerequisites for your platform](desktop/README.md#requirements), including Node.js 22, pnpm 10, and stable Rust. Quit any running copy of ClipNest, then run these commands from a terminal.
 
@@ -26,7 +26,9 @@ The demo uses sample clips and leaves your system clipboard alone. Search for **
 
 ## Capture and reuse a clip
 
-History starts paused. Select the play button to start collecting new clips. While paused, new captures go to the clipboard only.
+History starts paused. Select the play button to start collecting new clips. While paused, confirmed captures go to the clipboard only.
+
+After a capture, [edit the image](desktop/README.md#edit-an-image) or press Enter to copy it immediately. Add arrows, shapes, strokes, or text. Crop the image or cover sensitive details before copying. Use the pencil button to edit an image from history.
 
 | Action | macOS | Windows and Linux X11 |
 | --- | --- | --- |
