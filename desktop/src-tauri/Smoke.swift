@@ -25,24 +25,49 @@ import WebKit
       _ = try await web.callAsyncJavaScript(
         helper + """
 
+          const main = get('main')
+          const fits = selector => {
+            const el = get(selector)
+            if (!el || el.scrollWidth > el.clientWidth + 1 ||
+                el.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom + 1)
+              throw Error("Layout overflow " + selector)
+          }
+          if (get('.list').scrollHeight > get('.list').clientHeight + 1) throw Error("Five rows should fit")
+          main.style.width = '460px'
+          main.style.height = '300px'
+          for (const sel of ['header','nav','.row','.preview','footer']) fits(sel)
+          if (get('.canvas').clientHeight < 50 || !get('.extract')) throw Error("Image preview too small")
           const input = get('.search input')
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'PINE')
-          input.dispatchEvent(new Event('input',{bubbles:true}))
+          const setQuery = value => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value)
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+          setQuery("no-match-9834")
+          await wait(()=>get('.empty') && !get('.row'))
+          fits('.empty')
+          await click('.empty button')
+          await wait(()=>get('.row') && !input.value)
+          setQuery('PINE')
           await wait(()=>document.querySelectorAll('.row').length===1)
           await click('.search button')
           await wait(()=>document.querySelectorAll('.row').length===5)
           input.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))
           await wait(()=>get('pre')?.textContent.includes('封面'))
+          if (get('.extract') || !get('footer .primary')) throw Error("Invalid text actions")
           await click('.quiet')
           await wait(()=>!get('footer .on'))
           await click('button[title="设置"]')
           await click('.settings label:nth-of-type(2) input')
           await wait(()=>get('.settings label:nth-of-type(2) input').checked)
+          fits('.settings')
           await click('.settings .danger')
           await click('.empty .danger')
-          await wait(()=>get('.list .hint') && !get('.row'))
+          await wait(()=>get('.blank .primary') && !get('.row'))
+          fits('.blank .empty')
+          await click('.blank .primary')
+          await wait(()=>get('footer .on') && !get('.blank .primary'))
           """, arguments: [:], in: nil, contentWorld: .page)
-      print("PASS: WebView ↔ Rust, OCR, filter, navigation, pause, settings, clear")
+      print("PASS: WebView ↔ Rust, compact layout, OCR, filter, navigation, pause, settings, clear, resume")
       exit(0)
     } catch {
       print("FAIL: \(error)")
