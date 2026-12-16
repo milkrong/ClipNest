@@ -37,6 +37,8 @@ if __name__ == "__main__":
         f"https://api.github.com/repos/{REPO}/releases/latest",
     ]))
     fields = release_fields(release)
+    fields["model_base"] = "https://huggingface.co/BAAI/bge-small-zh-v1.5/resolve/7999e1d3359715c523056ef9478215996d62a620"
+    fields["model_dir"] = "bge-small-zh-v1.5-7999e1d"
     template = Template((ROOT / "index.html").read_text(encoding="utf-8"))
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)

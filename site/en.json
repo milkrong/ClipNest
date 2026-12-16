@@ -20,5 +20,12 @@
   "win_steps": "Extract the whole folder and run <strong>clipnest.exe</strong>. Keep the helper and DLL beside it. This unsigned build requires WebView2 Runtime.",
   "linux_steps": "On Debian 13 ARM64, open the download folder in a terminal and run <code>sudo apt install ./ClipNest-Desktop-$version-Linux-arm64.deb</code>. Use X11. Wayland is unsupported.",
   "start": "History starts paused. Press play in ClipNest to save new clips.",
-  "guide": "Read the desktop guide ↗"
+  "guide": "Read the desktop guide ↗",
+  "model_link": "Semantic search model",
+  "model_title": "Install the search model offline",
+  "model_intro": "ClipNest uses <strong>BAAI/bge-small-zh-v1.5</strong> for Chinese semantic search (revision 7999e1d, about 96 MB). Keyword search works without it.",
+  "model_files": "If automatic installation fails, download these three files from Hugging Face. You can transfer them from another device.",
+  "model_location": "Open or create the folder for your system. Put all three files directly inside it with their original names.",
+  "model_linux": "If set, use XDG_DATA_HOME instead of ~/.local/share.",
+  "model_retry": "Leave local history on and enable semantic search again in Settings. ClipNest verifies the files and downloads only missing or invalid ones. Turning off local history clears saved clips."
 }

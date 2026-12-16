@@ -57,7 +57,10 @@
             <svg aria-hidden="true"><use href="#download"/></svg>
           </a>
         </div>
-        <a class="checksums" href="$checksums">$hashes</a>
+        <div class="extras">
+          <a class="checksums" href="$checksums">$hashes</a>
+          <a href="#model">$model_link</a>
+        </div>
       </div>
       <figure>
         <div class="canvas">
@@ -86,6 +89,29 @@
         </article>
       </div>
       <p class="start">$start <a href="https://github.com/milkrong/ClipNest/tree/$tag/desktop">$guide</a></p>
+    </section>
+    <section id="model" aria-labelledby="model-title">
+      <h2 id="model-title">$model_title</h2>
+      <p>$model_intro</p>
+      <ol>
+        <li>
+          $model_files
+          <ul>
+            <li><a href="$model_base/config.json?download=true">config.json</a></li>
+            <li><a href="$model_base/tokenizer.json?download=true">tokenizer.json</a></li>
+            <li><a href="$model_base/model.safetensors?download=true">model.safetensors</a></li>
+          </ul>
+        </li>
+        <li>
+          $model_location
+          <dl>
+            <dt>macOS</dt><dd><code>~/Library/Application Support/local.clipnest.tauri/$model_dir/</code></dd>
+            <dt>Windows</dt><dd><code>%LOCALAPPDATA%\local.clipnest.tauri\$model_dir\</code></dd>
+            <dt>Linux</dt><dd><code>~/.local/share/local.clipnest.tauri/$model_dir/</code> $model_linux</dd>
+          </dl>
+        </li>
+        <li>$model_retry</li>
+      </ol>
     </section>
   </main>
 </body>

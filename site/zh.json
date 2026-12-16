@@ -20,5 +20,12 @@
   "win_steps": "完整解压文件夹，运行 <strong>clipnest.exe</strong>。请将辅助程序和 DLL 保留在同一目录。此版本未签名，需要 WebView2 运行时。",
   "linux_steps": "在 Debian 13 ARM64 上，用终端打开下载目录，运行 <code>sudo apt install ./ClipNest-Desktop-$version-Linux-arm64.deb</code>。仅支持 X11，暂不支持 Wayland。",
   "start": "首次启动时，剪贴板记录默认暂停。点击拾片里的播放按钮，开始记录新内容。",
-  "guide": "查看桌面版使用指南（英文）↗"
+  "guide": "查看桌面版使用指南（英文）↗",
+  "model_link": "语义检索模型下载",
+  "model_title": "离线安装语义检索模型",
+  "model_intro": "拾片使用 <strong>BAAI/bge-small-zh-v1.5</strong> 中文模型（版本 7999e1d，约 96 MB）。普通关键词搜索无需下载模型。",
+  "model_files": "自动下载失败时，请从 Hugging Face 下载以下三个文件。如果当前网络无法访问，可在其他设备下载后传到本机。",
+  "model_location": "按系统打开或新建下方目录，直接放入三个文件。保留原文件名，不要再套一层文件夹。",
+  "model_linux": "如已设置 XDG_DATA_HOME，请用它替换 ~/.local/share。",
+  "model_retry": "保持「本地保存历史」开启，在设置中重新开启「本地语义检索」。拾片会校验文件，只下载缺失或校验失败的文件。请勿关闭本地保存，以免清除已保存的历史。"
 }

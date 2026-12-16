@@ -39,6 +39,11 @@ if __name__ == "__main__":
     links.feed((out / "index.html").read_text(encoding="utf-8"))
     for locale, lang, image in [("en", "en", "preview-en.svg"), ("zh", "zh-CN", "desktop.png")]:
         html = (out / locale / "index.html").read_text(encoding="utf-8")
+        if 'href="#model"' not in html or 'id="model"' not in html:
+            raise ValueError(f"Missing offline model instructions on /{locale}/")
+        for name in ["config.json", "tokenizer.json", "model.safetensors"]:
+            if f'/{name}?download=true"' not in html:
+                raise ValueError(f"Missing model download for {name} on /{locale}/")
         localized = Links()
         localized.feed(html)
         if localized.urls != links.urls:
