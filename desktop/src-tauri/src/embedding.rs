@@ -136,3 +136,10 @@ fn verify_download() -> Result<()> {
     ensure!(Encoder::load(dir.path())?.encode("模型测试", true)?.len() == 2048);
     Ok(())
 }
+
+#[test]
+fn distinguishes_unwritable_model_directory() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let error = install(file.path()).unwrap_err();
+    assert!(error.to_string().contains("无法创建模型目录"), "{error}");
+}
