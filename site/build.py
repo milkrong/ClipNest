@@ -37,12 +37,22 @@ if __name__ == "__main__":
         f"https://api.github.com/repos/{REPO}/releases/latest",
     ]))
     fields = release_fields(release)
-    page = Template((ROOT / "index.html").read_text(encoding="utf-8")).substitute(fields)
+    template = Template((ROOT / "index.html").read_text(encoding="utf-8"))
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
-    for file in ["site.css", "platform.mjs", "_headers"]:
+    for file in ["site.css", "platform.mjs", "language.js", "preview-en.svg", "_headers"]:
         shutil.copyfile(ROOT / file, out / file)
     shutil.copyfile(DESKTOP / "Desktop.png", out / "desktop.png")
     shutil.copyfile(DESKTOP / "src-tauri/icons/128x128@2x.png", out / "icon.png")
-    (out / "index.html").write_text(page, encoding="utf-8")
+    for locale, lang in [("en", "en"), ("zh", "zh-CN")]:
+        messages = json.loads((ROOT / f"{locale}.json").read_text(encoding="utf-8"))
+        copy = {key: Template(value).substitute(fields) for key, value in messages.items()}
+        page = template.substitute(
+            fields, **copy, locale=locale, lang=lang,
+            zh_current=' aria-current="page"' if locale == "zh" else "",
+            en_current=' aria-current="page"' if locale == "en" else "",
+        )
+        (out / locale).mkdir(exist_ok=True)
+        (out / locale / "index.html").write_text(page, encoding="utf-8")
+    shutil.copyfile(out / "en/index.html", out / "index.html")
     print(f"Built ClipNest {fields['tag']} in {out}")

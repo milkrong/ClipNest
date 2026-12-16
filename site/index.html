@@ -1,11 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="$lang">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download ClipNest for macOS, Windows and Linux</title>
-  <meta name="description" content="Download ClipNest Desktop for screenshots, clipboard history and local text recognition on macOS, Windows and Linux.">
-  <link rel="canonical" href="https://clipnest.cattenbox.com/">
+  <title>$title</title>
+  <meta name="description" content="$description">
+  <link rel="canonical" href="https://clipnest.cattenbox.com/$locale/">
+  <link rel="alternate" hreflang="zh-CN" href="https://clipnest.cattenbox.com/zh/">
+  <link rel="alternate" hreflang="en" href="https://clipnest.cattenbox.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://clipnest.cattenbox.com/">
+  <script src="/language.js"></script>
   <link rel="icon" href="/icon.png">
   <link rel="stylesheet" href="/site.css">
   <script type="module" src="/platform.mjs"></script>
@@ -18,66 +22,70 @@
   </svg>
   <header>
     <div class="brand"><img src="/icon.png" width="42" height="42" alt="">ClipNest</div>
-    <nav aria-label="Resources">
-      <a href="#install">Installation</a>
-      <a href="https://cattenbox.com/">Cattenbox <span aria-hidden="true">↗</span></a>
+    <nav aria-label="$resources">
+      <a href="#install">$install</a>
+      <a class="home" href="https://cattenbox.com/?lang=$locale">Cattenbox <span aria-hidden="true">↗</span></a>
+      <div class="languages">
+        <a lang="zh-CN" hreflang="zh-CN" href="/zh/"$zh_current>中文</a>
+        <a lang="en" hreflang="en" href="/en/"$en_current>English</a>
+      </div>
     </nav>
   </header>
   <main>
     <section class="hero" aria-labelledby="title">
       <div class="intro">
-        <div class="version">Desktop $tag</div>
-        <h1 id="title">Download <span>ClipNest</span></h1>
-        <p>Capture part of your screen. Find it later by searching for a word in the image, then copy the screenshot or just the text.</p>
+        <div class="version">$version_label</div>
+        <h1 id="title">$heading</h1>
+        <p>$intro</p>
         <div class="downloads">
-          <a id="mac" href="$mac" aria-label="Download for macOS 15.4 or later, Apple Silicon, ZIP, $mac_size">
+          <a id="mac" href="$mac" aria-label="$mac_label">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.4 1c.1 1.3-.5 2.7-1.3 3.7-.9 1-2.2 1.7-3.6 1.6-.1-1.3.5-2.7 1.4-3.6A5.6 5.6 0 0 1 17.4 1Zm3.3 7.5a5 5 0 0 0-2.5 4.3c0 2.1 1.4 3.8 3.1 4.5-.6 1.6-1.4 3-2.5 4.3-1.1 1.3-2 1.6-3.5 1-2-.9-3-.9-5.1 0-1.3.6-2.4.3-3.6-1.1C4.2 18.7 2.3 14 3.5 10.4c.9-2.7 3-4.2 5.4-4.2 1.3 0 2.8 1 3.7 1 1 0 2.6-1.2 4.3-1.1a5 5 0 0 1 3.8 2.4Z"/></svg>
-            <span><strong>macOS</strong><small>15.4+ · Apple Silicon</small></span>
+            <span><strong>macOS</strong><small>$mac_spec</small></span>
             <small>ZIP · $mac_size</small>
             <svg aria-hidden="true"><use href="#download"/></svg>
           </a>
-          <a id="windows" href="$windows" aria-label="Download for Windows 10 or 11, x64, ZIP, $windows_size">
+          <a id="windows" href="$windows" aria-label="$win_label">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9.2v9.2H2zm10.8 0H22v9.2h-9.2zM2 12.8h9.2V22H2zm10.8 0H22V22h-9.2z"/></svg>
-            <span><strong>Windows</strong><small>10 or 11 · x64</small></span>
+            <span><strong>Windows</strong><small>$win_spec</small></span>
             <small>ZIP · $windows_size</small>
             <svg aria-hidden="true"><use href="#download"/></svg>
           </a>
-          <a id="linux" href="$linux" aria-label="Download Linux preview for Debian 13, ARM64, X11, DEB, $linux_size">
+          <a id="linux" href="$linux" aria-label="$linux_label">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="3.5" width="21" height="17" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
-            <span><strong>Linux preview</strong><small>Debian 13 · ARM64 · X11</small></span>
+            <span><strong>$linux_title</strong><small>Debian 13 · ARM64 · X11</small></span>
             <small>DEB · $linux_size</small>
             <svg aria-hidden="true"><use href="#download"/></svg>
           </a>
         </div>
-        <a class="checksums" href="$checksums">SHA-256 checksums</a>
+        <a class="checksums" href="$checksums">$hashes</a>
       </div>
       <figure>
         <div class="canvas">
           <div class="selection">
-            <img src="/desktop.png" width="1200" height="740" alt="ClipNest showing clipboard history and the text recognized in a Pine Notes screenshot.">
+            <img src="/$image" width="1200" height="740" alt="$image_alt">
             <svg class="pointer" viewBox="0 0 42 50" aria-hidden="true"><path d="M4 4 37 26 22 28 14 42Z" fill="#113b36" stroke="white" stroke-linejoin="round" stroke-width="3"/></svg>
           </div>
         </div>
-        <figcaption>ClipNest Desktop $tag · App interface in Simplified Chinese</figcaption>
+        <figcaption>$caption</figcaption>
       </figure>
     </section>
     <section id="install" aria-labelledby="install-title">
-      <h2 id="install-title">Installation</h2>
+      <h2 id="install-title">$install</h2>
       <div class="instructions">
         <article>
           <h3>macOS</h3>
-          <p>Unzip the archive and drag <strong>ClipNest Desktop.app</strong> into Applications. The app is ad hoc signed and hasn’t been notarized by Apple.</p>
+          <p>$mac_steps</p>
         </article>
         <article>
           <h3>Windows</h3>
-          <p>Extract the whole folder and run <strong>clipnest.exe</strong>. Keep the helper and DLL beside it. This unsigned build requires WebView2 Runtime.</p>
+          <p>$win_steps</p>
         </article>
         <article>
-          <h3>Linux preview</h3>
-          <p>On Debian 13 ARM64, open the download folder in a terminal and run <code>sudo apt install ./ClipNest-Desktop-$version-Linux-arm64.deb</code>. Use X11. Wayland is unsupported.</p>
+          <h3>$linux_title</h3>
+          <p>$linux_steps</p>
         </article>
       </div>
-      <p class="start">History starts paused. Press play in ClipNest to save new clips. <a href="https://github.com/milkrong/ClipNest/tree/$tag/desktop">Read the desktop guide ↗</a></p>
+      <p class="start">$start <a href="https://github.com/milkrong/ClipNest/tree/$tag/desktop">$guide</a></p>
     </section>
   </main>
 </body>

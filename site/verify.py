@@ -35,7 +35,18 @@ def verify(url, checksums):
 
 if __name__ == "__main__":
     links = Links()
-    links.feed((Path(__file__).parent / "dist/index.html").read_text(encoding="utf-8"))
+    out = Path(__file__).parent / "dist"
+    links.feed((out / "index.html").read_text(encoding="utf-8"))
+    for locale, lang, image in [("en", "en", "preview-en.svg"), ("zh", "zh-CN", "desktop.png")]:
+        html = (out / locale / "index.html").read_text(encoding="utf-8")
+        localized = Links()
+        localized.feed(html)
+        if localized.urls != links.urls:
+            raise ValueError(f"Download links differ on /{locale}/")
+        if f'<html lang="{lang}">' not in html or f'src="/{image}"' not in html or not (out / image).is_file():
+            raise ValueError(f"Missing language or preview on /{locale}/")
+        if f'href="/{locale}/" aria-current="page"' not in html:
+            raise ValueError(f"Incorrect language selection on /{locale}/")
     if set(links.urls) != {"mac", "windows", "linux", "checksums"}:
         raise ValueError("Expected all three downloads and SHA256SUMS.txt")
     checksum_url = links.urls.pop("checksums")
