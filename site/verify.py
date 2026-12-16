@@ -1,0 +1,54 @@
+"""Download and check each file linked from the built page, without running it."""
+import hashlib
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from pathlib import Path
+
+from build import PACKAGES
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            link = dict(attrs)
+            if "id" in link or link.get("class") == "checksums":
+                self.urls[link.get("id", "checksums")] = link["href"]
+
+
+def download(url):
+    return subprocess.check_output(["curl", "-fsSL", "--retry", "2", "--max-time", "120", url])
+
+
+def verify(url, checksums):
+    name = url.rsplit("/", 1)[1]
+    data = download(url)
+    magic = b"PK\x03\x04" if name.endswith(".zip") else b"!<arch>\n"
+    if not data.startswith(magic) or hashlib.sha256(data).hexdigest() != checksums[name]:
+        raise ValueError(f"Bad archive or checksum for {name}")
+    print(f"{name}: {len(data)} bytes, SHA-256 OK")
+
+
+if __name__ == "__main__":
+    links = Links()
+    links.feed((Path(__file__).parent / "dist/index.html").read_text(encoding="utf-8"))
+    if set(links.urls) != {"mac", "windows", "linux", "checksums"}:
+        raise ValueError("Expected all three downloads and SHA256SUMS.txt")
+    checksum_url = links.urls.pop("checksums")
+    if len(set(links.urls.values())) != 3:
+        raise ValueError("Expected three distinct packages")
+    for key, suffix in PACKAGES.items():
+        if not links.urls[key].endswith("-" + suffix):
+            raise ValueError(f"Wrong download for {key}")
+    checksums = {}
+    for line in download(checksum_url).decode("ascii").splitlines():
+        digest, filename = line.split()
+        checksums[filename] = digest
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        downloads = [pool.submit(verify, url, checksums) for url in links.urls.values()]
+        for task in downloads:
+            task.result()
