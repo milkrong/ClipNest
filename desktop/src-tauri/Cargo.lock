@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "clipnest"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -680,6 +680,7 @@ dependencies = [
  "image",
  "rmcp",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",

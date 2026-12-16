@@ -1,5 +1,6 @@
 """Download and check each file linked from the built page, without running it."""
 import hashlib
+import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -54,6 +55,9 @@ if __name__ == "__main__":
             raise ValueError(f"Incorrect language selection on /{locale}/")
     if set(links.urls) != {"mac", "windows", "linux", "checksums"}:
         raise ValueError("Expected all three downloads and SHA256SUMS.txt")
+    version = json.loads((out / "version.json").read_text(encoding="utf-8"))["version"]
+    if any(f"/download/v{version}/" not in url for url in links.urls.values()):
+        raise ValueError("Update feed and download versions differ")
     checksum_url = links.urls.pop("checksums")
     if len(set(links.urls.values())) != 3:
         raise ValueError("Expected three distinct packages")

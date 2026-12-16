@@ -10,7 +10,7 @@ ClipNest is a desktop screenshot and clipboard manager. Capture a region, copy s
 
 ## Try the demo
 
-**ClipNest Desktop 0.4.0** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
+**ClipNest Desktop 0.4.1** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
 
 Install [the prerequisites for your platform](desktop/README.md#requirements), including Node.js 22, pnpm 10, and stable Rust. Quit any running copy of ClipNest, then run these commands from a terminal.
 

@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { Category, Entry, filter, labels, selected, Snapshot } from "./search";
 import "./style.css";
+import { UpdateCheck } from "./UpdateCheck";
 import { MemorySettings } from "./MemorySettings";
 const time = (n: number) =>
   new Date(n).toLocaleTimeString("zh-CN", {
@@ -563,6 +564,7 @@ function App() {
               清空历史
             </button>
           </div>
+          <UpdateCheck openDownloads={() => act("downloads")} />
           <div className="line shortcuts">
             <span>{mod}V 历史</span>
             <span>{mod}A 截图</span>

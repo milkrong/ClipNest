@@ -1,5 +1,15 @@
 ClipNest combines region capture, local OCR, and searchable clipboard history. This release includes the desktop app and the read-only MCP helper. The interface is in Simplified Chinese.
 
+### Semantic search setup
+
+- Settings now shows the model name and the exact files required. Expand **模型与离线安装** below the semantic search switch to open the pinned model page or the model folder on your device.
+- If setup fails, ClipNest identifies the affected file and distinguishes download, verification and write errors.
+- For offline installation, copy `config.json`, `tokenizer.json` and `model.safetensors` from [BAAI/bge-small-zh-v1.5 at revision 7999e1d](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620) directly into that folder. Turn on semantic search again. ClipNest reuses verified files. Leave local history enabled to keep your saved clips.
+
+### Check for updates
+
+In settings, click **检查更新** to check for a newer stable version. If one is available, click **前往下载** to open the download page. ClipNest does not install updates automatically.
+
 ### Downloads
 
 | Platform | Asset | Installation |

@@ -42,6 +42,7 @@ if __name__ == "__main__":
     template = Template((ROOT / "index.html").read_text(encoding="utf-8"))
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
+    (out / "version.json").write_text(json.dumps({"version": fields["version"]}) + "\n", encoding="utf-8")
     for file in ["site.css", "platform.mjs", "language.js", "preview-en.svg", "_headers"]:
         shutil.copyfile(ROOT / file, out / file)
     shutil.copyfile(DESKTOP / "Desktop.png", out / "desktop.png")

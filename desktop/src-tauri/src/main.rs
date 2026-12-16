@@ -10,6 +10,7 @@ mod native;
 #[path = "linux.rs"]
 mod native;
 mod semantic;
+mod updates;
 use history::{Content, Entry, History};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex, thread, time::Duration};
@@ -260,10 +261,28 @@ fn capture(app: &AppHandle) {
         update(&app);
     });
 }
+fn open_external(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(windows)]
+    let program = "explorer.exe";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    let mut child = std::process::Command::new(program)
+        .arg(target)
+        .spawn()
+        .map_err(|_| "无法打开，请检查系统默认程序")?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> Result<(), String> {
     match op.as_str() {
-        "model_source" => return semantic::open_source(),
+        "downloads" => return open_external("https://clipnest.cattenbox.com/zh/"),
+        "model_source" => return open_external(embedding::model_page()),
         "model_folder" => {
             let state = app.state::<Shared>();
             let root = state
@@ -432,6 +451,7 @@ fn main() {
             snapshot,
             perform,
             preview,
+            updates::check_update,
             semantic::ranked
         ])
         .setup(move |app| {

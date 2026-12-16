@@ -1,6 +1,6 @@
 use crate::{update, Shared};
 use clipnest::embedding::{self, Cache, DIRECTORY};
-use std::{path::Path, process::Command, thread, time::Duration};
+use std::{path::Path, thread, time::Duration};
 use tauri::{AppHandle, Manager};
 
 pub fn install(app: AppHandle) -> Result<(), String> {
@@ -34,28 +34,7 @@ pub fn install(app: AppHandle) -> Result<(), String> {
 pub fn open_folder(root: &Path) -> Result<(), String> {
     let dir = root.join(DIRECTORY);
     std::fs::create_dir_all(&dir).map_err(|_| "无法创建模型目录，请检查路径和写入权限")?;
-    open(&dir)
-}
-
-pub fn open_source() -> Result<(), String> {
-    open(Path::new(&embedding::model_page()))
-}
-
-fn open(target: &Path) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let program = "/usr/bin/open";
-    #[cfg(windows)]
-    let program = "explorer.exe";
-    #[cfg(target_os = "linux")]
-    let program = "xdg-open";
-    let mut child = Command::new(program)
-        .arg(target)
-        .spawn()
-        .map_err(|_| "无法打开，请手动复制下方地址")?;
-    thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::open_external(&dir)
 }
 
 pub fn worker(app: AppHandle) {
