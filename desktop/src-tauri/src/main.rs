@@ -100,6 +100,8 @@ struct Snapshot {
     semantic: bool,
     installing: bool,
     ready: bool,
+    model_dir: Option<PathBuf>,
+    model_url: String,
     pending: usize,
     server: Option<PathBuf>,
     recording: bool,
@@ -114,6 +116,7 @@ struct Snapshot {
 fn snapshot(app: AppHandle) -> Snapshot {
     let state = app.state::<Shared>();
     let m = state.lock().unwrap();
+    let model_dir = m.root.as_ref().map(|p| p.join(embedding::DIRECTORY));
     Snapshot {
         items: m.history.items.clone(),
         storage_available: m.root.is_some(),
@@ -121,10 +124,9 @@ fn snapshot(app: AppHandle) -> Snapshot {
         mcp: m.history.mcp(),
         semantic: m.history.semantic(),
         installing: m.installing,
-        ready: m
-            .root
-            .as_ref()
-            .is_some_and(|p| embedding::present(&p.join(embedding::DIRECTORY))),
+        ready: model_dir.as_deref().is_some_and(embedding::present),
+        model_dir,
+        model_url: embedding::model_page(),
         pending: m.history.pending_count().unwrap_or_default(),
         server: std::env::current_exe()
             .ok()
@@ -261,6 +263,17 @@ fn capture(app: &AppHandle) {
 #[tauri::command]
 fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> Result<(), String> {
     match op.as_str() {
+        "model_source" => return semantic::open_source(),
+        "model_folder" => {
+            let state = app.state::<Shared>();
+            let root = state
+                .lock()
+                .unwrap()
+                .root
+                .clone()
+                .ok_or("本次会话无模型目录")?;
+            return semantic::open_folder(&root);
+        }
         "semantic" if value == Some(true) => return semantic::install(app),
         "hide" => {
             hide(&app);

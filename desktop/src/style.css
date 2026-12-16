@@ -507,6 +507,10 @@ h2 {
 .connection code {
   display: block;
 }
+.model-help button {
+  padding: 0;
+  color: var(--teal);
+}
 @media (max-width: 520px) {
   nav {
     padding: 0 4px;

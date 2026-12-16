@@ -45,7 +45,7 @@ export function MemorySettings({ data, act, confirmStorage }: Props) {
                       : "已就绪 · 搜索时自动匹配相关内容。"
                     : data.ready
                       ? "优先使用本机模型，校验失败时重新下载。"
-                      : "开启时从 Hugging Face 下载约 96 MB 中文模型。"}
+                      : "开启时从 Hugging Face 下载模型，约 96 MB。"}
               </p>
             </div>
             <input
@@ -57,6 +57,28 @@ export function MemorySettings({ data, act, confirmStorage }: Props) {
               onChange={(e) => act("semantic", undefined, e.target.checked)}
             />
           </label>
+          <details className="connection model-help">
+            <summary>模型与离线安装 · BAAI/bge-small-zh-v1.5</summary>
+            <p>1. 从指定版本（7999e1d）下载这三个文件，保留原文件名。</p>
+            <code>
+              config.json
+              <br />
+              tokenizer.json
+              <br />
+              model.safetensors
+            </code>
+            <button onClick={() => act("model_source")}>
+              打开 Hugging Face 模型页 ↗
+            </button>
+            <code>{data.model_url}</code>
+            <p>2. 将三个文件直接放入下方目录，不要再套一层文件夹。</p>
+            <button onClick={() => act("model_folder")}>打开模型目录</button>
+            <code>{data.model_dir}</code>
+            <p>
+              3.
+              再次开启「本地语义检索」。只会下载缺失或校验失败的文件。关键词搜索无需模型。
+            </p>
+          </details>
           <label className="setting">
             <div>
               <b>MCP 只读检索{data.mcp && " · 已共享 " + shared + " 条"}</b>
