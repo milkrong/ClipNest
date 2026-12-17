@@ -1,4 +1,4 @@
-use anyhow::{anyhow, ensure, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use candle_core::{DType, Device, IndexOp, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::BertModel;
@@ -25,6 +25,10 @@ const PARTS: [(&str, u64, &str); 3] = [
         "354763b9b1357bc9c44f62c6be2276321081ed2567773608c0d0785b61d5a026",
     ),
 ];
+pub fn model_page() -> String {
+    ROOT.replace("/resolve/", "/tree/")
+}
+
 pub fn present(dir: &Path) -> bool {
     PARTS
         .iter()
@@ -41,7 +45,7 @@ fn verified(reader: impl Read, len: u64, digest: &str) -> Result<Vec<u8>> {
 }
 // Called only from the explicit download action. No query or clipboard data is sent.
 pub fn install(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir)?;
+    fs::create_dir_all(dir).context("无法创建模型目录，请检查路径和写入权限")?;
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(300)))
         .build();
@@ -55,9 +59,19 @@ pub fn install(dir: &Path) -> Result<()> {
         {
             continue;
         }
-        let response = agent.get(format!("{ROOT}/{name}")).call()?;
-        let bytes = verified(response.into_body().into_reader(), len, digest)?;
-        fs::write(file, bytes)?;
+        let response = agent
+            .get(format!("{ROOT}/{name}"))
+            .call()
+            .with_context(|| format!("{name} 下载失败，请检查网络后重试"))?;
+        let bytes = verified(response.into_body().into_reader(), len, digest).map_err(|error| {
+            if error.is::<std::io::Error>() {
+                error.context(format!("{name} 下载中断，请重试"))
+            } else {
+                error.context(format!("{name} 校验失败，请检查文件版本和完整性"))
+            }
+        })?;
+        fs::write(file, bytes)
+            .with_context(|| format!("{name} 写入失败，请检查磁盘空间和目录权限"))?;
     }
     Ok(())
 }
@@ -135,4 +149,11 @@ fn verify_download() -> Result<()> {
     ensure!(present(dir.path()));
     ensure!(Encoder::load(dir.path())?.encode("模型测试", true)?.len() == 2048);
     Ok(())
+}
+
+#[test]
+fn distinguishes_unwritable_model_directory() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let error = install(file.path()).unwrap_err();
+    assert!(error.to_string().contains("无法创建模型目录"), "{error}");
 }

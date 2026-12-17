@@ -40,3 +40,7 @@ The final job checks all three packages, computes SHA-256 digests, and runs the 
 - If a build fails, inspect the failed step in Actions. Retry transient failures on the original run. A fix that changes source needs a new reviewed commit. Do not move a published tag.
 - A rerun leaves an existing release or draft untouched. If an upload was interrupted, review the draft and verify its assets before publishing. Build artifacts are retained for three days.
 - Confirm the release points to the intended commit and check the download links in a signed-out session. In a directory containing the three downloads and the checksum file, run `shasum -a 256 -c SHA256SUMS.txt` on macOS or `sha256sum --check SHA256SUMS.txt` on Linux. For a single Windows download, compare `Get-FileHash -Algorithm SHA256 .\ClipNest-Desktop-*-Windows-x64.zip` with the matching line in the checksum file.
+
+## Download page
+
+After publishing a stable release, [verify and redeploy the download page](../site/README.md). Check the package requirements against the release notes.

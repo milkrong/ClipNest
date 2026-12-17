@@ -48,12 +48,16 @@ Open the gear in the top right. The switches appear in this order.
 | Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
 | Open editor after capture | Enabled by default. Turn it off to copy new captures immediately. You can still edit images in history. |
 | Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
-| Local semantic search | Appears after local storage is enabled. Downloads a model of about 96 MB on first use. |
+| Local semantic search | Appears after local storage is enabled. Downloads BAAI/bge-small-zh-v1.5 (about 96 MB) on first use. Expand **模型与离线安装** for the [offline instructions](Memory.md#files-and-offline-setup). |
 | Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
 
 Only the editor switch starts enabled. Version 0.5 keeps the existing desktop app ID, `local.clipnest.tauri`, and your startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
 
 Use the star to favorite an item and the trash icon to remove it. The red action in settings clears all history after confirmation, including favorites and shared clips. See [storage and revocation](Memory.md#what-happens-to-your-data) for the effects of each switch.
+
+### Check for updates
+
+In settings, find the current version and click **检查更新**. Only this action requests the stable version from [the download site](https://clipnest.cattenbox.com/version.json). The request includes no clipboard contents or search queries. If an update is available, click **前往下载** to open the download page. Download and install it manually.
 
 ### Limits and privacy
 

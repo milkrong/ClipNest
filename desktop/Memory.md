@@ -31,7 +31,7 @@ Pausing recording stops new clipboard reads. Saved clips remain searchable. The 
 
 ## Search by meaning
 
-With local history enabled, the next switch turns on semantic search. On first use ClipNest downloads about 96 MB of model files from Hugging Face. It verifies the files and builds the index on this device. You can still search by keyword while indexing runs.
+With local history enabled, the next switch turns on semantic search. On first use ClipNest downloads **BAAI/bge-small-zh-v1.5** (revision `7999e1d`, about 96 MB) from Hugging Face. If the download fails, expand **模型与离线安装** under the switch or follow the [offline setup steps](#files-and-offline-setup). It verifies the files and builds the index on this device. You can still search by keyword while indexing runs.
 
 Type a query in the search field. Exact substring matches appear first, followed by related results. Click the sparkle icon to temporarily limit the panel to keywords. The model is tuned for Chinese. For English identifiers, code, or text near the end of a long clip, try a distinctive keyword.
 
@@ -113,7 +113,11 @@ The data directory contains `clips.sqlite3` and the optional `bge-small-zh-v1.5-
 | Windows | `%LOCALAPPDATA%\local.clipnest.tauri` |
 | Linux | `$XDG_DATA_HOME/local.clipnest.tauri/`, normally `~/.local/share/local.clipnest.tauri/` |
 
-For offline setup, place `config.json`, `tokenizer.json`, and `model.safetensors` from the [pinned BGE-small-zh-v1.5 revision](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620) in the model subdirectory before enabling semantic search. ClipNest checks each file against the length and SHA-256 digest in [embedding.rs](src-tauri/src/embedding.rs). Enabling the switch requests only missing or invalid files. The MCP server never downloads a model.
+1. Download only `config.json`, `tokenizer.json`, and `model.safetensors` from the [pinned BGE-small-zh-v1.5 revision](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620). You can transfer them from another device.
+2. Open **模型与离线安装 → 打开模型目录** or create the subdirectory above. Put the three files directly inside it, without another folder. Keep their names unchanged.
+3. Turn on **本地语义检索** again. Leave local history enabled. Disabling local history clears saved clips.
+
+ClipNest checks each file against the length and SHA-256 digest in [embedding.rs](src-tauri/src/embedding.rs). Enabling the switch requests only missing or invalid files. The MCP server never downloads a model.
 
 ### How retrieval works
 

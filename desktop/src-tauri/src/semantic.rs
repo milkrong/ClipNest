@@ -1,6 +1,6 @@
 use crate::{update, Shared};
 use clipnest::embedding::{self, Cache, DIRECTORY};
-use std::{thread, time::Duration};
+use std::{path::Path, thread, time::Duration};
 use tauri::{AppHandle, Manager};
 
 pub fn install(app: AppHandle) -> Result<(), String> {
@@ -18,7 +18,7 @@ pub fn install(app: AppHandle) -> Result<(), String> {
     update(&app);
     thread::spawn(move || {
         let result = embedding::install(&dir)
-            .map_err(|_| "模型下载或校验失败，请检查网络或按说明离线安装".to_owned());
+            .map_err(|error| format!("{error}。请查看设置中的「模型与离线安装」。"));
         let state = app.state::<Shared>();
         let mut m = state.lock().unwrap();
         m.installing = false;
@@ -29,6 +29,12 @@ pub fn install(app: AppHandle) -> Result<(), String> {
         update(&app);
     });
     Ok(())
+}
+
+pub fn open_folder(root: &Path) -> Result<(), String> {
+    let dir = root.join(DIRECTORY);
+    std::fs::create_dir_all(&dir).map_err(|_| "无法创建模型目录，请检查路径和写入权限")?;
+    crate::open_external(&dir)
 }
 
 pub fn worker(app: AppHandle) {

@@ -11,6 +11,7 @@ mod native;
 #[path = "linux.rs"]
 mod native;
 mod semantic;
+mod updates;
 use editor::Capture;
 use history::{Content, Entry, History};
 use serde::{Deserialize, Serialize};
@@ -111,6 +112,8 @@ struct Snapshot {
     semantic: bool,
     installing: bool,
     ready: bool,
+    model_dir: Option<PathBuf>,
+    model_url: String,
     pending: usize,
     server: Option<PathBuf>,
     recording: bool,
@@ -127,6 +130,7 @@ struct Snapshot {
 fn snapshot(app: AppHandle) -> Snapshot {
     let state = app.state::<Shared>();
     let m = state.lock().unwrap();
+    let model_dir = m.root.as_ref().map(|p| p.join(embedding::DIRECTORY));
     Snapshot {
         items: m.history.items.clone(),
         storage_available: m.root.is_some(),
@@ -134,10 +138,9 @@ fn snapshot(app: AppHandle) -> Snapshot {
         mcp: m.history.mcp(),
         semantic: m.history.semantic(),
         installing: m.installing,
-        ready: m
-            .root
-            .as_ref()
-            .is_some_and(|p| embedding::present(&p.join(embedding::DIRECTORY))),
+        ready: model_dir.as_deref().is_some_and(embedding::present),
+        model_dir,
+        model_url: embedding::model_page(),
         pending: m.history.pending_count().unwrap_or_default(),
         server: std::env::current_exe()
             .ok()
@@ -285,10 +288,38 @@ fn capture(app: &AppHandle) {
         update(&app);
     });
 }
+fn open_external(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(windows)]
+    let program = "explorer.exe";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    let mut child = std::process::Command::new(program)
+        .arg(target)
+        .spawn()
+        .map_err(|_| "无法打开，请检查系统默认程序")?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
 
 #[tauri::command]
 fn perform(app: AppHandle, op: String, id: Option<u64>, value: Option<bool>) -> Result<(), String> {
     match op.as_str() {
+        "downloads" => return open_external("https://clipnest.cattenbox.com/zh/"),
+        "model_source" => return open_external(embedding::model_page()),
+        "model_folder" => {
+            let state = app.state::<Shared>();
+            let root = state
+                .lock()
+                .unwrap()
+                .root
+                .clone()
+                .ok_or("本次会话无模型目录")?;
+            return semantic::open_folder(&root);
+        }
         "semantic" if value == Some(true) => return semantic::install(app),
         "hide" => {
             hide(&app);
@@ -462,6 +493,7 @@ fn main() {
             preview,
             editor::edit_source,
             editor::commit_edit,
+            updates::check_update,
             semantic::ranked
         ])
         .setup(move |app| {

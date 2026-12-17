@@ -17,6 +17,8 @@ export type Snapshot = {
   semantic: boolean;
   pending: number;
   ready: boolean;
+  model_dir: string | null;
+  model_url: string;
   installing: boolean;
   server: string | null;
   login: boolean;
