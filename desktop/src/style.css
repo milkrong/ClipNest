@@ -315,6 +315,7 @@ footer {
   gap: 5px;
 }
 .quiet,
+.edit-image,
 .extract {
   color: var(--teal);
 }

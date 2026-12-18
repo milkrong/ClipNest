@@ -29,6 +29,7 @@ Section: utils
 Priority: optional
 Maintainer: ClipNest <clipnest@localhost>
 Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64, libayatana-appindicator3-1, xclip, maim, tesseract-ocr, tesseract-ocr-chi-sim, tesseract-ocr-eng
+Recommends: fonts-wqy-microhei | fonts-noto-cjk | fonts-wqy-zenhei
 Description: ClipNest screenshot and clipboard history for X11
  Local-only clipboard history and optical character recognition.
 CONTROL

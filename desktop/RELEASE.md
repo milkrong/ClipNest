@@ -1,5 +1,11 @@
 ClipNest combines region capture, local OCR, and searchable clipboard history. This release includes the desktop app and the read-only MCP helper. The interface is in Simplified Chinese.
 
+### Screenshot editor
+
+- Mark a region with arrows, rectangles, ellipses, freehand strokes, text, or opaque blocks. Crop the result and undo or redo changes before copying.
+- Press Enter to copy an unchanged capture. Disable the third switch in settings to skip the editor on future captures.
+- Use the pencil button to edit images in history. When recording is on, ClipNest stores the finished image separately and runs OCR again. The original retains its existing permissions.
+
 ### Semantic search setup
 
 - Settings now shows the model name and the exact files required. Expand **模型与离线安装** below the semantic search switch to open the pinned model page or the model folder on your device.

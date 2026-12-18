@@ -22,6 +22,8 @@ it("下载前就能找到指定模型、离线文件和本机目录", () => {
     conflict: "",
     mcp: false,
     recording: false,
+    edit_after_capture: true,
+    editing: null,
     login: false,
     remember: false,
     mac: false,

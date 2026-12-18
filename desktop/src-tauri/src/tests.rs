@@ -152,3 +152,72 @@ fn favorites_survive_automatic_eviction() {
     assert_eq!(h.items.last().unwrap().id, 1);
     assert_eq!(h.items.len(), 50);
 }
+
+#[test]
+fn captures_wait_for_confirmation_even_when_recording() {
+    let mut m = Model {
+        demo: true,
+        history: enabled(),
+        ..Default::default()
+    };
+    m.receive_shot(sample()).unwrap();
+    let first = m.capture.draft().unwrap().id;
+    assert!(m.history.items.is_empty());
+    m.cancel_edit(first).unwrap();
+    assert!(m.history.items.is_empty());
+    m.receive_shot(sample()).unwrap();
+    let second = m.capture.draft().unwrap().id;
+    assert!(m.finish_edit(first, None).is_err());
+    assert!(m.finish_edit(second, Some(vec![1, 2, 3])).is_err());
+    assert!(m.history.items.is_empty());
+    m.finish_edit(second, None).unwrap();
+    assert!(m.capture.draft().is_none());
+    assert_eq!(m.history.items.len(), 1);
+    assert_eq!(m.history.items[0].kind, "shot");
+    assert!(m.finish_edit(second, None).is_err());
+}
+
+#[test]
+fn edits_preserve_original_and_do_not_inherit_ocr_or_sharing() {
+    let mut m = Model {
+        demo: true,
+        history: enabled(),
+        ..Default::default()
+    };
+    m.history.insert(line("not an image"), false).unwrap();
+    assert!(m.edit_history(1).is_err());
+    m.history.insert(sample(), false).unwrap();
+    m.history.finish(2, "original".into()).unwrap();
+    m.history.items[0].shared = true;
+    m.edit_history(2).unwrap();
+    let id = m.capture.draft().unwrap().id;
+    assert!(m.edit_history(2).is_err());
+    let png = history::encode(&image::DynamicImage::new_rgba8(90, 40)).unwrap();
+    m.finish_edit(id, Some(png)).unwrap();
+    let items = &m.history.items;
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0].info, "90 × 40");
+    assert_eq!(items[0].kind, "image");
+    assert!(items[0].text.is_none() && !items[0].shared);
+    assert_eq!(items[1].text.as_deref(), Some("original"));
+    assert_eq!(items[1].content.as_ref(), &sample());
+}
+
+#[test]
+fn pause_and_direct_copy_are_independent() {
+    let mut m = Model {
+        demo: true,
+        ..Default::default()
+    };
+    m.receive_shot(sample()).unwrap();
+    let id = m.capture.draft().unwrap().id;
+    m.finish_edit(id, None).unwrap();
+    assert!(m.history.items.is_empty());
+    m.prefs.quick_copy = true;
+    m.toggle().unwrap();
+    m.receive_shot(sample()).unwrap();
+    assert!(m.capture.draft().is_none());
+    assert_eq!(m.history.items.len(), 1);
+    let old: Preferences = serde_json::from_str(r#"{"restore":true}"#).unwrap();
+    assert!(!old.quick_copy && old.restore == Some(true));
+}
