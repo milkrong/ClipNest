@@ -17,6 +17,16 @@ use std::time::Duration;
 const SAMPLE: &[u8] = include_bytes!("../../fixtures/sample.png");
 const FULL: (u32, u32) = (1640, 776);
 
+/// A shortcut with Command on macOS and Control elsewhere.
+fn secondary(key: &str) -> String {
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    format!("{modifier}-{key}")
+}
+
 struct Fixture<'a> {
     core: Shared,
     events: UnboundedReceiver<Event>,
@@ -422,12 +432,12 @@ fn every_tool_reaches_the_exported_image(cx: &mut TestAppContext) {
     assert_eq!(ui.visible(), FULL);
     ui.click("redo");
     assert_eq!(ui.visible(), cropped);
-    ui.press("ctrl-z");
-    ui.press("ctrl-shift-z");
+    ui.press(&secondary("z"));
+    ui.press(&secondary("shift-z"));
     assert_eq!(ui.visible(), cropped);
-    ui.press("ctrl-z");
+    ui.press(&secondary("z"));
 
-    ui.press("ctrl-enter");
+    ui.press(&secondary("enter"));
     assert!(!ui.editing());
     let image = ui.newest();
     assert_eq!(image.dimensions(), FULL);
