@@ -338,18 +338,18 @@ fn shape_with(fonts: &mut Fonts, family: Family, text: &str, size: f32) -> (Line
             let key = glyph.physical((0., 0.), 1.).cache_key;
             let blank = run.text[glyph.start..glyph.end].trim().is_empty();
             let outline = fonts.cache.get_outline_commands(&mut fonts.system, key);
-            if glyph.glyph_id != 0 {
-                if let Some(commands) = outline.filter(|c| !c.is_empty()) {
-                    trace(&mut path, commands, x, y);
-                    continue;
-                }
-                if let Some(bitmap) = bitmap(fonts, key, x, y) {
-                    line.bottom = line.bottom.max(bitmap.1 + bitmap.2.height() as f32);
-                    line.bitmaps.push(bitmap);
-                    continue;
-                }
-            }
-            missing += usize::from(!blank);
+            let drawn = if let Some(commands) = outline.filter(|c| !c.is_empty()) {
+                // Without a suitable font this traces the font's placeholder box.
+                trace(&mut path, commands, x, y);
+                true
+            } else if let Some(bitmap) = bitmap(fonts, key, x, y) {
+                line.bottom = line.bottom.max(bitmap.1 + bitmap.2.height() as f32);
+                line.bitmaps.push(bitmap);
+                true
+            } else {
+                blank
+            };
+            missing += usize::from(!drawn || (glyph.glyph_id == 0 && !blank));
         }
     }
     line.outline = path.finish();
