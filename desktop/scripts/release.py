@@ -33,6 +33,8 @@ def windows(target, output):
         pe = int.from_bytes(data[60:64], "little")
         if data[:2] != b"MZ" or data[pe:pe+6] != b"PE\0\0\x64\x86":
             raise SystemExit(f"Expected an x64 Windows binary: {file}")
+        if b"vcruntime140" in data.lower():
+            raise SystemExit(f"{file} needs the Visual C++ runtime. Link it statically.")
     output.mkdir(parents=True, exist_ok=True)
     with ZipFile(output / (name + ".zip"), "w", ZIP_DEFLATED) as archive:
         for file in files + [DESKTOP / "README.md", DESKTOP / "Memory.md"]:
