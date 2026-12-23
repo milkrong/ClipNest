@@ -143,7 +143,7 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 
 Checked on December 23, 2026 with synthetic data on Ubuntu 24.04 x64 under Xvfb with software rendering. The unit and interface tests passed. A real window was driven through recording, search, copying text and images, region capture, editing, tray menu, global shortcuts, the second launch, the close button, semantic search with a fresh model download, and Chinese Pinyin input with Fcitx 5. It opened a history, favorites, preferences, and login item created by the Tauri build.
 
-The macOS and Windows code only passed cross-target type checks. It has not been run there yet. Fcitx candidates appear at the lower left of the window instead of following the caret.
+The release workflow also built and tested the packages on macOS ARM64, Windows Server 2025 x64, and Ubuntu 24.04 ARM64. Real desktop use on macOS and Windows is still unverified, including the tray, shortcuts, capture, input methods, and pinning. Fcitx candidates appear at the lower left of the window instead of following the caret.
 
 The results below describe earlier versions built with Tauri and React.
 
