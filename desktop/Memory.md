@@ -117,17 +117,17 @@ The data directory contains `clips.sqlite3` and the optional `bge-small-zh-v1.5-
 2. Open **模型与离线安装 → 打开模型目录** or create the subdirectory above. Put the three files directly inside it, without another folder. Keep their names unchanged.
 3. Turn on **本地语义检索** again. Leave local history enabled. Disabling local history clears saved clips.
 
-ClipNest checks each file against the length and SHA-256 digest in [embedding.rs](src-tauri/src/embedding.rs). Enabling the switch requests only missing or invalid files. The MCP server never downloads a model.
+ClipNest checks each file against the length and SHA-256 digest in [embedding.rs](src/embedding.rs). Enabling the switch requests only missing or invalid files. The MCP server never downloads a model.
 
 ### How retrieval works
 
 The desktop app writes clips and permissions in SQLite transactions. A background worker embeds text and OCR results on the CPU, taking up to the first 4,096 characters and truncating the tokenized input to 512 tokens. Each clip gets a 512-dimensional vector. The app uses sqlite-vec to compute cosine distance across the eligible rows, with a minimum cosine similarity of 0.35 for semantic matches.
 
-The MCP process opens the database read-only. The [published view](src-tauri/src/schema.sql) checks both the global switch and each clip's permission at query time. It omits image data. The desktop panel can search private items as well.
+The MCP process opens the database read-only. The [published view](src/schema.sql) checks both the global switch and each clip's permission at query time. It omits image data. The desktop panel can search private items as well.
 
 ## Testing
 
-From `desktop/src-tauri/`, run the standard suite against temporary databases.
+From `desktop/`, run the standard suite against temporary databases.
 
 ```sh
 cargo test --release --locked

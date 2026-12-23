@@ -6,9 +6,9 @@ A push of a matching stable version tag publishes a release. Ordinary branch pus
 
 ## Prepare a version
 
-1. Use the same stable version number in [package.json](../desktop/package.json), [tauri.conf.json](../desktop/src-tauri/tauri.conf.json), and the `clipnest` package in [Cargo.toml](../desktop/src-tauri/Cargo.toml). Run `cargo check --manifest-path desktop/src-tauri/Cargo.toml` to update [Cargo.lock](../desktop/src-tauri/Cargo.lock). Review and commit the lockfile with the manifests.
+1. Use the same stable version number for the `clipnest` package in [Cargo.toml](../desktop/Cargo.toml). Run `cargo check --manifest-path desktop/Cargo.toml` to update [Cargo.lock](../desktop/Cargo.lock). Review and commit both files.
 2. Review the English [release notes](../desktop/RELEASE.md) and update the guides for changes in requirements or behavior. The workflow uses the notes at the tagged commit.
-3. Run the [desktop checks](../desktop/README.md#tests). With Python 3.11 or newer, run `python3 desktop/scripts/release.py version` at the repository root to verify all four version fields.
+3. Run the [desktop checks](../desktop/README.md#tests). With Python 3.11 or newer, run `python3 desktop/scripts/release.py version` at the repository root to verify that both files agree.
 4. Push the reviewed changes to `main`. In **Actions → Desktop release → Run workflow**, leave **publish_tag** blank to test the build without creating a tag or a release.
 
 ## Publish
@@ -25,12 +25,12 @@ Alternatively, choose **Run workflow** on `main` and enter the exact new tag, su
 
 ## What the workflow checks
 
-A version mismatch stops the run before building. The three build jobs use read-only repository access. They each run the frontend and Rust tests, including an isolated MCP stdio test.
+A version mismatch stops the run before building. The three build jobs use read-only repository access. They each run the interface, storage, and MCP stdio tests.
 
 | Runner | Download | Checks |
 | --- | --- | --- |
 | macOS on Apple Silicon | `macOS-arm64.zip` | Native architecture of both binaries, ad hoc code signature, ZIP contents |
-| Windows x64 | `Windows-x64.zip` | PE architecture of both executables and the WebView2 loader, ZIP contents |
+| Windows x64 | `Windows-x64.zip` | PE architecture of both executables, ZIP contents |
 | Linux ARM64 | `Linux-arm64.deb` | Debian package version, architecture, and both installed binary paths |
 
 The final job checks all three packages, computes SHA-256 digests, and runs the publication command only when a version tag was requested. Only that job has repository write access. The workflow uses the repository's built-in GitHub token. It does not use a personal token, Apple notarization credentials, or a Windows signing certificate.

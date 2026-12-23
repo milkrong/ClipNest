@@ -1,29 +1,25 @@
 """Build and validate the files for one ClipNest Desktop release."""
 import argparse
 import hashlib
-import json
 import re
-import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 DESKTOP = Path(__file__).resolve().parents[1]
-TAURI = DESKTOP / "src-tauri"
 
 
 def version(tag=""):
     # The release gate runs on Ubuntu with Python 3.11 or newer.
     import tomllib
 
-    package = json.loads((DESKTOP / "package.json").read_bytes())["version"]
-    config = json.loads((TAURI / "tauri.conf.json").read_bytes())["version"]
-    cargo = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))["package"]
-    locked = tomllib.loads((TAURI / "Cargo.lock").read_text(encoding="utf-8"))["package"]
+    cargo = tomllib.loads((DESKTOP / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    locked = tomllib.loads((DESKTOP / "Cargo.lock").read_text(encoding="utf-8"))["package"]
+    package = cargo["version"]
     lock = next(p["version"] for p in locked if p["name"] == cargo["name"])
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", package):
         raise SystemExit("Expected a stable MAJOR.MINOR.PATCH version.")
-    if len({package, config, cargo["version"], lock}) != 1:
-        raise SystemExit("package.json, tauri.conf.json, Cargo.toml and Cargo.lock must agree.")
+    if package != lock:
+        raise SystemExit("Cargo.toml and Cargo.lock must agree.")
     if tag and tag != "v" + package:
         raise SystemExit(f"Expected tag v{package}.")
     return package
@@ -31,20 +27,7 @@ def version(tag=""):
 
 def windows(target, output):
     name = f"ClipNest-Desktop-{version()}-Windows-x64"
-    loader = target / "WebView2Loader.dll"
-    if not loader.is_file():
-        # MSVC links statically. Resolve the DLL from the locked crate instead
-        # of relying on Cargo's internal build directory layout.
-        metadata = json.loads(subprocess.check_output([
-            "cargo", "metadata", "--format-version", "1", "--locked",
-            "--filter-platform", "x86_64-pc-windows-msvc",
-        ], cwd=TAURI))
-        crates = [Path(p["manifest_path"]).parent for p in metadata["packages"]
-                  if p["name"] == "webview2-com-sys"]
-        if len(crates) != 1:
-            raise SystemExit("Expected one locked webview2-com-sys dependency.")
-        loader = crates[0] / "x64" / "WebView2Loader.dll"
-    files = [target / "clipnest.exe", target / "clipnest-mcp.exe", loader]
+    files = [target / "clipnest.exe", target / "clipnest-mcp.exe"]
     for file in files:
         data = file.read_bytes()
         pe = int.from_bytes(data[60:64], "little")
@@ -66,7 +49,7 @@ def checksums(output):
         if path.suffix == ".zip":
             with ZipFile(path) as z:
                 names = {Path(n).name for n in z.namelist()}
-                required = ({"clipnest.exe", "clipnest-mcp.exe", "WebView2Loader.dll"}
+                required = ({"clipnest.exe", "clipnest-mcp.exe"}
                             if "Windows" in suffix else {"clipnest", "clipnest-mcp", "Info.plist"})
                 if not required <= names or z.testzip():
                     raise SystemExit(f"Incomplete or corrupt ZIP: {path.name}")

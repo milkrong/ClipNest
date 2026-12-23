@@ -4,12 +4,12 @@ set -euo pipefail
 bin="${1:?provide the compiled clipnest executable}"
 out="${2:-.}"
 arch="$(dpkg --print-architecture)"
-version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$(dirname "$0")/../package.json")"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$(dirname "$0")/../Cargo.toml" | head -1)"
 root="$(mktemp -d)"
 chmod 755 "$root"
 install -Dm755 "$bin" "$root/usr/bin/clipnest"
 install -Dm755 "$(dirname "$bin")/clipnest-mcp" "$root/usr/bin/clipnest-mcp"
-install -Dm644 "$(dirname "$0")/../src-tauri/icons/128x128.png" "$root/usr/share/icons/hicolor/128x128/apps/clipnest.png"
+install -Dm644 "$(dirname "$0")/../icons/128x128.png" "$root/usr/share/icons/hicolor/128x128/apps/clipnest.png"
 mkdir -p "$root/DEBIAN" "$root/usr/share/applications" "$out"
 cat > "$root/usr/share/applications/clipnest.desktop" <<'DESKTOP'
 [Desktop Entry]

@@ -1,0 +1,78 @@
+[package]
+name = "clipnest"
+version = "0.5.0"
+default-run = "clipnest"
+edition = "2021"
+rust-version = "1.100"
+description = "Region capture, clipboard history and OCR in one native panel"
+
+[dependencies]
+anyhow = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sqlite-vec = "=0.1.7"
+dirs = "6"
+sha2 = "0.10"
+ureq = "3"
+semver = "1"
+candle-core = "0.9"
+candle-nn = "0.9"
+candle-transformers = "0.9"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+rmcp = { version = "1", features = ["transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Interface
+gpui-kit = "1.1.0"
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Annotations are drawn once, for both the preview and the exported PNG
+tiny-skia = "0.12"
+cosmic-text = "0.19"
+fast_image_resize = "6"
+
+# Desktop integration
+tray-icon = "0.28"
+global-hotkey = "0.11"
+auto-launch = "0.6"
+interprocess = "2"
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+arboard = "3"
+windows = { version = "0.61", features = ["Foundation", "Globalization", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Win32_System_WinRT", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSView", "NSWindow"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+x11rb = "0.13"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+gpui-kit = { version = "1.1.0", features = ["test-support"] }
+
+[features]
+# Lets a script drive the real window: https://gpui-kit.com/docs/driver
+driver = ["gpui-kit/driver"]
+# macOS: the Swift bridge uses a private pasteboard, for tests only
+smoke = []
+
+[profile.release]
+strip = "symbols"
+
+# Optimized dependencies keep debug builds usable: text layout, image and model code is slow otherwise.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
