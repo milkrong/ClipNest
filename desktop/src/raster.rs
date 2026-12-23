@@ -107,7 +107,17 @@ fn crop(source: &RgbaImage, area: Area) -> Option<Pixmap> {
     Some(canvas)
 }
 
-fn resize(source: &RgbaImage, area: Area, (width, height): (u32, u32)) -> Option<Pixmap> {
+/// Scales a whole image. Averaging every covered source pixel keeps small
+/// text readable.
+pub fn fit(source: &RgbaImage, size: (u32, u32)) -> Option<RgbaImage> {
+    scale(source, Area::of(source.width(), source.height()), size)
+}
+
+fn resize(source: &RgbaImage, area: Area, size: (u32, u32)) -> Option<Pixmap> {
+    crop(&scale(source, area, size)?, Area::of(size.0, size.1))
+}
+
+fn scale(source: &RgbaImage, area: Area, (width, height): (u32, u32)) -> Option<RgbaImage> {
     let source = Image::from_vec_u8(
         source.width(),
         source.height(),
@@ -116,7 +126,6 @@ fn resize(source: &RgbaImage, area: Area, (width, height): (u32, u32)) -> Option
     )
     .ok()?;
     let mut target = Image::new(width, height, PixelType::U8x4);
-    // Averaging every covered source pixel keeps small text readable.
     let options = ResizeOptions::new()
         .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
         .crop(
@@ -126,8 +135,7 @@ fn resize(source: &RgbaImage, area: Area, (width, height): (u32, u32)) -> Option
             area.height.into(),
         );
     Resizer::new().resize(&source, &mut target, &options).ok()?;
-    let image = RgbaImage::from_raw(width, height, target.into_vec())?;
-    crop(&image, Area::of(width, height))
+    RgbaImage::from_raw(width, height, target.into_vec())
 }
 
 fn into_image(canvas: Pixmap) -> Option<RgbaImage> {

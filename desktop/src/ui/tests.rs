@@ -227,6 +227,8 @@ fn the_smallest_window_keeps_every_control_in_reach(cx: &mut TestAppContext) {
     fits(
         &mut ui,
         &[
+            "全部",
+            "收藏",
             "search",
             "capture",
             "settings",

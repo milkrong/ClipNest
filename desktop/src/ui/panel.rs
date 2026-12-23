@@ -7,26 +7,27 @@ use super::{
     Cancel, Confirm, Next, Previous,
 };
 use crate::{
+    raster,
     search::{self, filter, kind_label, Category, Query},
     state::{Action, Event, Shared, Snapshot},
 };
 use clipnest::history::{self, Entry};
 use gpui_kit::{
-    base::SelectableText,
+    base::{ElementExt as _, SelectableText},
     component::{
         alert::Alert,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
         scroll::ScrollableElement as _,
-        tab::{Tab, TabBar},
         v_flex, ActiveTheme as _, Disableable as _, Icon as Glyph, Selectable as _, Sizable as _,
         StyledExt as _,
     },
     prelude::FluentBuilder as _,
     *,
 };
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use image::RgbaImage;
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
@@ -50,6 +51,13 @@ impl Page {
 const PREVIEW_LIMIT: usize = 12_000;
 const SEARCH_DELAY: Duration = Duration::from_millis(300);
 
+/// The decoded image beside the list, and its copy at the current size.
+struct Preview {
+    id: u64,
+    pixels: RgbaImage,
+    fitted: Option<((u32, u32), Arc<RenderImage>)>,
+}
+
 pub struct Panel {
     pub(super) core: Shared,
     pub(super) data: Snapshot,
@@ -67,7 +75,8 @@ pub struct Panel {
     ranking: Option<Task<()>>,
     error: String,
     thumbs: HashMap<u64, Arc<RenderImage>>,
-    preview: Option<(u64, Arc<RenderImage>)>,
+    preview: Option<Preview>,
+    picture: Rc<Cell<Bounds<Pixels>>>,
     previewing: Option<(u64, Task<()>)>,
     editor: Option<Entity<Editor>>,
     focus: FocusHandle,
@@ -113,6 +122,7 @@ impl Panel {
             error: String::new(),
             thumbs: HashMap::new(),
             preview: None,
+            picture: Default::default(),
             previewing: None,
             editor: None,
             focus: cx.focus_handle(),
@@ -274,11 +284,11 @@ impl Panel {
             self.list.scroll_to_item(at);
         }
         let image = self.current().filter(|e| e.kind != "text").map(|e| e.id);
-        let shown = self.preview.as_ref().map(|(id, _)| *id);
+        let shown = self.preview.as_ref().map(|preview| preview.id);
         if image == shown {
             return;
         }
-        if let Some((_, old)) = self.preview.take() {
+        if let Some((_, old)) = self.preview.take().and_then(|p| p.fitted) {
             let _ = window.drop_image(old);
         }
         let Some(id) = image else {
@@ -294,16 +304,47 @@ impl Panel {
         }
         let core = self.core.clone();
         let task = cx.spawn(async move |this, cx| {
-            let image = cx
-                .background_spawn(async move { core.preview(id).map(render_image) })
-                .await;
+            let image = cx.background_spawn(async move { core.preview(id) }).await;
             let _ = this.update(cx, |this, cx| {
-                this.preview = image.map(|image| (id, image));
+                this.preview = image.map(|pixels| Preview {
+                    id,
+                    pixels,
+                    fitted: None,
+                });
                 this.previewing = None;
                 cx.notify();
             });
         });
         self.previewing = Some((id, task));
+    }
+
+    /// Resizes the preview to its frame. The GPU alone would drop pixels and
+    /// make small text ragged.
+    fn fit_picture(&mut self, window: &mut Window) {
+        let frame = self.picture.get().size;
+        let density = window.scale_factor();
+        let Some(preview) = self.preview.as_mut() else {
+            return;
+        };
+        let (width, height) = preview.pixels.dimensions();
+        let scale = (f32::from(frame.width) / width as f32)
+            .min(f32::from(frame.height) / height as f32)
+            * density;
+        let scale = scale.min(1.);
+        if scale <= 0. {
+            return;
+        }
+        let edge = |length: u32| ((length as f32 * scale).round() as u32).max(1);
+        let size = (edge(width), edge(height));
+        if preview.fitted.as_ref().is_some_and(|(s, _)| *s == size) {
+            return;
+        }
+        let Some(image) = raster::fit(&preview.pixels, size) else {
+            return;
+        };
+        if let Some((_, old)) = preview.fitted.replace((size, render_image(image))) {
+            let _ = window.drop_image(old);
+        }
     }
 
     fn select(&mut self, id: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
@@ -603,10 +644,6 @@ impl Panel {
     }
 
     fn sidebar(&self, current: Option<u64>, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab = Category::ALL
-            .iter()
-            .position(|c| *c == self.category)
-            .unwrap_or(0);
         v_flex()
             .h_full()
             .w(relative(0.44))
@@ -617,20 +654,37 @@ impl Panel {
             .border_r_1()
             .border_color(cx.theme().border)
             .child(
-                h_flex().h(px(40.)).flex_none().px_1p5().child(
-                    TabBar::new("category")
-                        .segmented()
-                        .small()
-                        .w_full()
-                        .selected_index(tab)
-                        .children(Category::ALL.map(|c| Tab::new().label(c.label()).flex_1()))
-                        .on_click(cx.listener(|this, at: &usize, window, cx| {
-                            this.category = Category::ALL[*at];
-                            this.selected = None;
-                            this.refilter(false, window, cx);
-                            this.focus_search(window, cx);
-                        })),
-                ),
+                h_flex()
+                    .h(px(40.))
+                    .flex_none()
+                    .px_1p5()
+                    .gap_0p5()
+                    // Equal shares fit all five labels at the smallest window size.
+                    .children(Category::ALL.map(|category| {
+                        let active = self.category == category;
+                        Button::new(category.label())
+                            .ghost()
+                            .small()
+                            .flex_1()
+                            .min_w_0()
+                            .px_0()
+                            .label(category.label())
+                            .toggled(active)
+                            .text_color(cx.theme().muted_foreground)
+                            .when(active, |button| {
+                                button
+                                    .bg(cx.theme().background)
+                                    .text_color(cx.theme().foreground)
+                                    .font_semibold()
+                                    .shadow_sm()
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.category = category;
+                                this.selected = None;
+                                this.refilter(false, window, cx);
+                                this.focus_search(window, cx);
+                            }))
+                    })),
             )
             .child(
                 div()
@@ -757,7 +811,12 @@ impl Panel {
                     .child(SelectableText::new(("body", id), shown)),
             );
         }
-        let picture = self.preview.as_ref().filter(|(shown, _)| *shown == id);
+        let picture = self
+            .preview
+            .as_ref()
+            .filter(|preview| preview.id == id)
+            .and_then(|preview| preview.fitted.as_ref());
+        let (measured, panel) = (self.picture.clone(), cx.entity());
         let recognized: SharedString = match entry.text.as_deref() {
             None => "正在本机识别…".into(),
             Some("") => "未识别到文字，请检查系统 OCR 语言包".into(),
@@ -773,6 +832,13 @@ impl Panel {
                 .rounded(cx.theme().radius)
                 .bg(cx.theme().muted)
                 .overflow_hidden()
+                .on_prepaint(move |bounds, window, _| {
+                    if measured.replace(bounds).size != bounds.size {
+                        // GPUI drops refresh requests made while it is drawing.
+                        let panel = panel.clone();
+                        window.on_next_frame(move |_, cx| panel.update(cx, |_, cx| cx.notify()));
+                    }
+                })
                 .map(|frame| match (picture, self.thumbs.get(&id)) {
                     (Some((_, image)), _) => frame.child(
                         img(image.clone())
@@ -1095,7 +1161,8 @@ impl Panel {
 }
 
 impl Render for Panel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fit_picture(window);
         let view = v_flex()
             .size_full()
             .bg(cx.theme().background)
