@@ -46,7 +46,7 @@ if __name__ == "__main__":
     for file in ["site.css", "platform.mjs", "language.js", "preview-en.svg", "_headers"]:
         shutil.copyfile(ROOT / file, out / file)
     shutil.copyfile(DESKTOP / "Desktop.png", out / "desktop.png")
-    shutil.copyfile(DESKTOP / "src-tauri/icons/128x128@2x.png", out / "icon.png")
+    shutil.copyfile(DESKTOP / "icons/128x128@2x.png", out / "icon.png")
     for locale, lang in [("en", "en"), ("zh", "zh-CN")]:
         messages = json.loads((ROOT / f"{locale}.json").read_text(encoding="utf-8"))
         copy = {key: Template(value).substitute(fields) for key, value in messages.items()}

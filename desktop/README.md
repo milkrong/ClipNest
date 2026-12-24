@@ -1,4 +1,4 @@
-# ClipNest Desktop 0.5.0
+# ClipNest Desktop 1.0.0
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
@@ -51,7 +51,7 @@ Open the gear in the top right. The switches appear in this order.
 | Local semantic search | Appears after local storage is enabled. Downloads BAAI/bge-small-zh-v1.5 (about 96 MB) on first use. Expand **模型与离线安装** for the [offline instructions](Memory.md#files-and-offline-setup). |
 | Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
 
-Only the editor switch starts enabled. Version 0.5 keeps the existing desktop app ID, `local.clipnest.tauri`, and your startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
+Only the editor switch starts enabled. The app keeps the existing desktop app ID, `local.clipnest.tauri`, and your startup preferences. It does not import preferences from the [Swift edition](../docs/swift.md).
 
 Use the star to favorite an item and the trash icon to remove it. The red action in settings clears all history after confirmation, including favorites and shared clips. See [storage and revocation](Memory.md#what-happens-to-your-data) for the effects of each switch.
 
@@ -68,13 +68,13 @@ In settings, find the current version and click **检查更新**. Only this acti
 
 ## Requirements
 
-Use Node.js 22, pnpm 10, stable Rust, and the native build tools for your operating system. Clone the entire repository. The macOS build shares Swift sources with the original app.
+Use stable Rust 1.100 or later and the native build tools for your operating system. Clone the entire repository. The macOS build shares Swift sources with the original app.
 
 | Platform | Build and runtime requirements |
 | --- | --- |
 | macOS | Apple Silicon with macOS 15.4 or later and Xcode with the macOS 15.4 SDK or later. Allow screen recording when prompted for the first capture. |
-| Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and WebView2 Runtime. Install the OCR language packs you need. |
-| Linux preview | X11 with GTK 3, WebKitGTK 4.1, AppIndicator, librsvg, libxdo, D-Bus, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Tested on Debian 13 ARM64. Wayland is unsupported. |
+| Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and CMake. Install the OCR language packs you need. |
+| Linux preview | X11 with a working Vulkan or OpenGL driver. Software rendering through Mesa also works. Building needs Clang, CMake, and the GTK 3, AppIndicator, Fontconfig, Wayland, X11-xcb, xkbcommon-x11, libxdo, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Under Wayland, the app uses XWayland when it is available. Some shortcuts and capture may not work there. |
 
 ## Build from source
 
@@ -82,16 +82,14 @@ Run these commands from the repository root. Quit other ClipNest instances first
 
 ```sh
 cd desktop
-pnpm install --frozen-lockfile
-pnpm build
-cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol --bins
+cargo build --release --locked --bins
 ```
 
-The output directory is `desktop/src-tauri/target/release/`. The desktop app is `clipnest` and the read-only MCP server is `clipnest-mcp`. On Windows, both have the `.exe` extension.
+The output directory is `desktop/target/release/`. The desktop app is `clipnest` and the read-only MCP server is `clipnest-mcp`. On Windows, both have the `.exe` extension.
 
-- **Try sample data** with `./src-tauri/target/release/clipnest --demo` from `desktop/`. In PowerShell, use `.\src-tauri\target\release\clipnest.exe --demo`. Demo mode disables real capture, clipboard access, login changes, and persistent storage.
+- **Try sample data** with `./target/release/clipnest --demo` from `desktop/`. In PowerShell, use `.\target\release\clipnest.exe --demo`. Demo mode disables real capture, clipboard access, login changes, and persistent storage.
 - **Run normally** by omitting `--demo`. On macOS, use the app bundle for login and permission testing.
-- **Develop** with `pnpm tauri dev` from `desktop/`.
+- **Develop** with `cargo run -- --demo` from `desktop/`. Add `--features driver` to [script the window](https://gpui-kit.com/docs/driver).
 
 ### Packaging
 
@@ -100,48 +98,54 @@ The output directory is `desktop/src-tauri/target/release/`. The desktop app is 
 | Target | Steps from `desktop/` |
 | --- | --- |
 | macOS | Run `./scripts/package-mac.sh` to build and sign a local app bundle with its MCP helper. The ZIP appears in the repository's top-level `dist/` directory. The ad hoc signature is for local testing. The app is not notarized. |
-| Windows | After building both binaries, run `python scripts/release.py windows src-tauri/target/release ../dist` with Python 3.11 or newer. Keep `clipnest.exe`, `clipnest-mcp.exe`, and the x64 `WebView2Loader.dll` together in a fixed directory. Start `clipnest.exe`. |
-| Debian | With Python 3 installed, build both binaries on the target architecture, then run `./scripts/package-linux.sh src-tauri/target/release/clipnest ../dist`. The package installs both binaries in `/usr/bin/`. |
+| Windows | After building both binaries, run `python scripts/release.py windows target/release ../dist` with Python 3.11 or newer. Keep `clipnest.exe` and `clipnest-mcp.exe` together in a fixed directory. Start `clipnest.exe`. |
+| Debian | Build both binaries on the target architecture, then run `./scripts/package-linux.sh target/release/clipnest ../dist`. The package installs both binaries in `/usr/bin/`. |
 
 ## Tests
 
-Run the standard checks from `desktop/` after installing the dependencies.
+Run the standard checks from `desktop/`. The interface tests drive the real panel in a headless window with sample data, so they need no display.
 
 ```sh
-pnpm test
-pnpm build
-cargo test --manifest-path src-tauri/Cargo.toml --locked
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
 
 See [model and MCP tests](Memory.md#testing) for optional tests with a real model and a packaged server.
 
-**macOS integration test.** The smoke build uses a dedicated pasteboard and takes a snapshot of its own WebView. Run it from a scratch directory to keep the generated `Desktop.png` and `Editor.png` separate from the checked-in screenshot. Rebuild without the smoke feature before distributing.
+**macOS pasteboard test.** The `smoke` feature gives the Swift bridge a private pasteboard, so the test never touches yours. Do not distribute builds with this feature.
 
 ```sh
-cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol,smoke --bin clipnest
-binary="$PWD/src-tauri/target/release/clipnest"
-(cd "$(mktemp -d)" && "$binary" --demo)
+cargo test --locked --features smoke pasteboard_roundtrip -- --ignored
 ```
 
 **Linux clipboard test.** Run this only in a dedicated test container with Xvfb. It writes synthetic text and images to the virtual display's clipboard.
 
 ```sh
-CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml x11_roundtrip -- --ignored
+CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 ```
 
 ## Source map
 
 | Location | Responsibility |
 | --- | --- |
-| [React panel](src/main.tsx) and [filters](src/search.ts) | Keyboard navigation, search, and on-demand previews. Rust keeps the original images. |
-| [Desktop entry point](src-tauri/src/main.rs) and [history](src-tauri/src/history.rs) | Single-instance behavior, shortcuts, tray, recording, deduplication, limits, and background OCR. |
-| [Storage](src-tauri/src/memory.rs), [model](src-tauri/src/embedding.rs), and [server](src-tauri/src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
-| [macOS](src-tauri/src/mac.rs) and [Swift bridge](src-tauri/Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
-| [Windows](src-tauri/src/win.rs) | Win32 selection overlay, GDI capture after confirmation, arboard, and Windows OCR. |
-| [Linux](src-tauri/src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
+| [Panel](src/ui/panel.rs), [settings](src/ui/settings.rs), and [image editor](src/ui/editor.rs) | GPUI Kit views, keyboard navigation, and on-demand previews. They read snapshots and request actions. |
+| [Annotations](src/edit.rs) and [drawing](src/raster.rs) | Undo history and the shared renderer behind the preview and the exported PNG. |
+| [Entry point](src/main.rs) and [shell](src/shell/) | Shortcuts, single-instance behavior, tray, login item, and showing, hiding, or pinning the window. |
+| [State](src/state.rs) and [history](src/history.rs) | Recording, capture, preferences, deduplication, limits, and background OCR. |
+| [Storage](src/memory.rs), [model](src/embedding.rs), and [server](src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
+| [macOS](src/mac.rs) and [Swift bridge](Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
+| [Windows](src/win.rs) | Win32 selection overlay, GDI capture after confirmation, arboard, and Windows OCR. |
+| [Linux](src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
 ## Verification
+
+### Desktop 1.0.0
+
+Checked on December 23, 2026 with synthetic data on Ubuntu 24.04 x64 under Xvfb with software rendering. The unit and interface tests passed. A real window was driven through recording, search, copying text and images, region capture, editing, tray menu, global shortcuts, the second launch, the close button, semantic search with a fresh model download, and Chinese Pinyin input with Fcitx 5. It opened a history, favorites, preferences, and login item created by the Tauri build.
+
+The release workflow also built and tested the packages on macOS ARM64, Windows Server 2025 x64, and Ubuntu 24.04 ARM64. Real desktop use on macOS and Windows is still unverified, including the tray, shortcuts, capture, input methods, and pinning. Fcitx candidates appear at the lower left of the window instead of following the caret.
+
+The results below describe earlier versions built with Tauri and React.
 
 ### Desktop 0.5.0
 

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>LSUIElement</key><true/>
-<key>NSScreenCaptureUsageDescription</key><string>只在你主动框选后截取所选区域。</string>
-</dict></plist>

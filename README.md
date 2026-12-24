@@ -10,16 +10,14 @@ ClipNest is a desktop screenshot and clipboard manager. Capture a region, annota
 
 ## Try the demo
 
-**ClipNest Desktop 0.5.0** uses Tauri 2, Rust, and React. The interface is currently in Simplified Chinese. These guides describe the controls in English.
+**ClipNest Desktop 1.0.0** is a native Rust app built with [GPUI Kit](https://gpui-kit.com). The interface is currently in Simplified Chinese. These guides describe the controls in English.
 
-Install [the prerequisites for your platform](desktop/README.md#requirements), including Node.js 22, pnpm 10, and stable Rust. Quit any running copy of ClipNest, then run these commands from a terminal.
+Install [the prerequisites for your platform](desktop/README.md#requirements), including stable Rust 1.100 or later. Quit any running copy of ClipNest, then run these commands from a terminal.
 
 ```sh
 git clone https://github.com/milkrong/ClipNest.git
 cd ClipNest/desktop
-pnpm install --frozen-lockfile
-pnpm build
-cargo run --manifest-path src-tauri/Cargo.toml --release --locked --features custom-protocol --bin clipnest -- --demo
+cargo run --release --locked -- --demo
 ```
 
 The demo uses sample clips and leaves your system clipboard alone. Search for **Pine** once the sample image has finished processing. The result shows both the screenshot and its recognized text. To use your own clipboard, quit from settings and run the last command again without `--demo`.
