@@ -1,4 +1,4 @@
-# ClipNest Desktop 0.5.0
+# ClipNest Desktop 1.0.0
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
@@ -139,7 +139,7 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 
 ## Verification
 
-### GPUI Kit version (unreleased)
+### Desktop 1.0.0
 
 Checked on December 23, 2026 with synthetic data on Ubuntu 24.04 x64 under Xvfb with software rendering. The unit and interface tests passed. A real window was driven through recording, search, copying text and images, region capture, editing, tray menu, global shortcuts, the second launch, the close button, semantic search with a fresh model download, and Chinese Pinyin input with Fcitx 5. It opened a history, favorites, preferences, and login item created by the Tauri build.
 

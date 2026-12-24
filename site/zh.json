@@ -17,7 +17,7 @@
   "image_alt": "拾片剪贴板历史和松林手记截图的文字识别结果。",
   "caption": "拾片 ClipNest 桌面版 $tag · 简体中文界面",
   "mac_steps": "解压后，将 <strong>ClipNest Desktop.app</strong> 拖入「应用程序」文件夹。应用采用临时签名，尚未通过 Apple 公证。",
-  "win_steps": "完整解压文件夹，运行 <strong>clipnest.exe</strong>。请将辅助程序和 DLL 保留在同一目录。此版本未签名，需要 WebView2 运行时。",
+  "win_steps": "完整解压文件夹，运行 <strong>clipnest.exe</strong>。请将辅助程序保留在同一目录。此版本未签名。",
   "linux_steps": "在 Debian 13 ARM64 上，用终端打开下载目录，运行 <code>sudo apt install ./ClipNest-Desktop-$version-Linux-arm64.deb</code>。仅支持 X11，暂不支持 Wayland。",
   "start": "首次启动时，剪贴板记录默认暂停。点击拾片里的播放按钮，开始记录新内容。",
   "guide": "查看桌面版使用指南（英文）↗",

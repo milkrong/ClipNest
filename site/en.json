@@ -17,7 +17,7 @@
   "image_alt": "Search for Pine, then copy the matched screenshot or its recognized text.",
   "caption": "English illustration · ClipNest $tag has a Simplified Chinese interface.",
   "mac_steps": "Unzip the archive and drag <strong>ClipNest Desktop.app</strong> into Applications. The app is ad hoc signed and hasn’t been notarized by Apple.",
-  "win_steps": "Extract the whole folder and run <strong>clipnest.exe</strong>. Keep the helper and DLL beside it. This unsigned build requires WebView2 Runtime.",
+  "win_steps": "Extract the whole folder and run <strong>clipnest.exe</strong>. Keep the helper beside it. This build is unsigned.",
   "linux_steps": "On Debian 13 ARM64, open the download folder in a terminal and run <code>sudo apt install ./ClipNest-Desktop-$version-Linux-arm64.deb</code>. Use X11. Wayland is unsupported.",
   "start": "History starts paused. Press play in ClipNest to save new clips.",
   "guide": "Read the desktop guide ↗",

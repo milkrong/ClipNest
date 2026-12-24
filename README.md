@@ -10,7 +10,7 @@ ClipNest is a desktop screenshot and clipboard manager. Capture a region, annota
 
 ## Try the demo
 
-**ClipNest Desktop 0.5.0** is a native Rust app built with [GPUI Kit](https://gpui-kit.com). The interface is currently in Simplified Chinese. These guides describe the controls in English.
+**ClipNest Desktop 1.0.0** is a native Rust app built with [GPUI Kit](https://gpui-kit.com). The interface is currently in Simplified Chinese. These guides describe the controls in English.
 
 Install [the prerequisites for your platform](desktop/README.md#requirements), including stable Rust 1.100 or later. Quit any running copy of ClipNest, then run these commands from a terminal.
 
