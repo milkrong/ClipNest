@@ -4,6 +4,7 @@ use crate::{
     cast::{Area, Cast, Saved, Target},
     edit::Edit,
     state::{self, Action, Core, Event, Shared},
+    translate::{Direction, Online, Progress, Translation},
 };
 use clipnest::history::{self, Content};
 use futures_channel::mpsc::{unbounded, UnboundedReceiver};
@@ -542,4 +543,128 @@ fn editing_history_adds_a_copy(cx: &mut TestAppContext) {
     assert_eq!(model.history.items.len(), 6);
     assert_ne!(model.history.items[0].info, "1640 × 776");
     assert_eq!(model.history.items[1].content.bytes(), SAMPLE);
+}
+
+/// Waits for a translation, which runs on its own thread.
+fn translated(ui: &mut Fixture, done: impl Fn(&Progress) -> bool) -> Translation {
+    let start = Instant::now();
+    loop {
+        ui.settle();
+        // What the page shows, which follows the state shortly after.
+        let panel = ui.panel.clone();
+        let translation = ui.with(|_, cx| panel.read(cx).data.translation.clone());
+        let translation = translation.unwrap();
+        if done(&translation.progress) {
+            return translation;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{translation:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[gpui_kit::test]
+fn text_is_translated_and_copied(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    let events = ui.click("translate-shot");
+    assert!(events.contains(&Event::Translate));
+    let count = ui.core.lock().history.items.len();
+    ui.core.translate_shot(SAMPLE);
+    translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(
+        ui.core.lock().history.items.len(),
+        count,
+        "the screenshot is not kept"
+    );
+    assert_ne!(
+        ui.with(|w, _| w.find("copy-translation").disabled()),
+        Some(true)
+    );
+    ui.click("back");
+    assert!(ui.core.lock().translation.is_none());
+
+    // The first entry is a picture, the second one is text.
+    ui.press("down");
+    ui.click("translate");
+    let first = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(first.direction, Direction::ToEnglish);
+    ui.click("reverse");
+    let second = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(second.direction, Direction::ToChinese);
+    assert_eq!(second.source, first.source);
+    let events = ui.press("enter");
+    assert!(events.contains(&Event::Hide), "Enter copies and hides");
+    ui.press("escape");
+    assert!(!ui.has("reverse"));
+}
+
+#[gpui_kit::test]
+fn a_model_is_downloaded_only_after_asking(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().to_owned();
+    let mut ui = Fixture::new(cx, |m| {
+        m.demo = false;
+        m.path = dir.join("startup.json");
+        m.root = Some(dir.clone());
+    });
+    ui.core.translate_text("Save changes?");
+    let page = translated(&mut ui, |p| *p == Progress::Missing);
+    assert!(!page.online);
+    assert!(ui.has("download-translator"));
+    assert_eq!(
+        ui.with(|w, _| w.find("copy-translation").disabled()),
+        Some(true)
+    );
+    assert!(!dir.join("translation").exists(), "nothing was fetched");
+    ui.core.translate_text(" \n ");
+    let empty = translated(&mut ui, |p| matches!(p, Progress::Failed(_)));
+    assert!(empty.source.is_empty());
+    assert!(!ui.has("retry"), "there is nothing to try again");
+    ui.core.translate_text(&"word ".repeat(10_000));
+    assert!(translated(&mut ui, |p| *p == Progress::Missing).cut);
+}
+
+#[gpui_kit::test]
+fn the_online_service_is_opt_in(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().to_owned();
+    let mut ui = Fixture::new(cx, |m| {
+        m.demo = false;
+        m.path = dir.join("startup.json");
+        m.root = Some(dir.clone());
+    });
+    ui.cx.simulate_resize(size(px(600.), px(1400.)));
+    ui.settle();
+    ui.click("settings");
+    assert_eq!(ui.with(|w, _| w.find("online").disabled()), Some(true));
+    ui.click("service");
+    let mut fill = |id: &'static str, text: &str| {
+        ui.click(id);
+        ui.input(text);
+    };
+    // Nothing listens on this port.
+    fill("service-url", "http://127.0.0.1:9/v1");
+    fill("service-model", "test-model");
+    fill("service-key", "secret-key");
+    ui.click("service-save");
+    assert!(ui.core.lock().online.ready());
+    assert!(!ui.core.lock().online.enabled, "saving does not turn it on");
+    assert_eq!(ui.checked("online"), Some(false));
+    let shown = format!("{:?}", ui.core.snapshot().service);
+    assert_eq!(shown, r#"Some("127.0.0.1")"#);
+
+    ui.core.translate_text("Hello");
+    assert!(!translated(&mut ui, |p| *p == Progress::Missing).online);
+    ui.click("back");
+    ui.click("settings");
+    ui.click("online");
+    assert!(ui.core.lock().online.enabled);
+    let stored = Online::load(&dir.join("translate.json"));
+    assert!(stored.enabled && stored.key == "secret-key");
+
+    // A failure asks what to do instead of changing the engine.
+    ui.core.translate_text("Hello");
+    let failed = translated(&mut ui, |p| matches!(p, Progress::Failed(_)));
+    assert!(failed.online && ui.has("retry"));
+    ui.click("use-offline");
+    assert!(!translated(&mut ui, |p| *p == Progress::Missing).online);
 }
