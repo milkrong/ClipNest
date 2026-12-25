@@ -32,6 +32,7 @@ After a capture, [edit the image](desktop/README.md#edit-an-image) or press Ente
 | --- | --- | --- |
 | Capture a region | Control + Option + A | Ctrl + Alt + A |
 | Open history | Control + Option + V | Ctrl + Alt + V |
+| [Record the screen](desktop/README.md#record-the-screen) | Control + Option + R | Ctrl + Alt + R |
 | Select a clip | ↑ / ↓ | ↑ / ↓ |
 | Copy the selection | Return | Enter |
 | Paste in the destination app | Command + V | Ctrl + V |

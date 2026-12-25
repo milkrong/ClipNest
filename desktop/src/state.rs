@@ -1,5 +1,5 @@
 //! Application state and every operation on it, independent of the interface.
-use crate::{editor, editor::Capture, native, search::Query, semantic};
+use crate::{cast, editor, editor::Capture, native, search::Query, semantic};
 use clipnest::{
     embedding,
     embedding::Cache,
@@ -20,6 +20,8 @@ pub struct Preferences {
     pub restore: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quick_copy: bool,
+    #[serde(default, skip_serializing_if = "cast::Sound::is_silent")]
+    pub sound: cast::Sound,
 }
 impl Preferences {
     fn load(path: &std::path::Path) -> Self {
@@ -45,6 +47,10 @@ pub struct Model {
     pub demo: bool,
     pub capture: Capture,
     pub edit_id: u64,
+    pub cast: cast::Cast,
+    pub saved: Option<cast::Saved>,
+    /// Quit was requested while a recording was still being written.
+    pub quitting: bool,
     pub notice: String,
     pub conflict: String,
 }
@@ -101,6 +107,8 @@ pub enum Event {
     /// The history shortcut: hides a focused panel, shows it otherwise.
     Panel,
     Capture,
+    /// Starts or stops a screen recording.
+    Cast,
     Toggle,
     Quit,
 }
@@ -127,6 +135,11 @@ pub enum Action {
     Downloads,
     ModelSource,
     ModelFolder,
+    SystemSound(bool),
+    Microphone(bool),
+    PlayCast,
+    RevealCast,
+    CastFolder,
 }
 
 /// One consistent view of the state for rendering.
@@ -148,6 +161,9 @@ pub struct Snapshot {
     pub edit_after_capture: bool,
     pub editing: Option<u64>,
     pub login: bool,
+    pub cast: cast::Status,
+    pub saved: Option<cast::Saved>,
+    pub sound: cast::Sound,
     pub notice: String,
     pub conflict: String,
     pub demo: bool,
@@ -225,6 +241,9 @@ impl Core {
             edit_after_capture: !m.prefs.quick_copy,
             editing: m.capture.draft().map(|d| d.id),
             login,
+            cast: m.cast.status(),
+            saved: m.saved.clone(),
+            sound: m.prefs.sound,
             notice: m.notice.clone(),
             conflict: m.conflict.clone(),
             demo: m.demo,
@@ -245,6 +264,22 @@ impl Core {
                 let root = self.lock().root.clone().ok_or("本次会话无模型目录")?;
                 return semantic::open_folder(&root);
             }
+            Action::PlayCast | Action::RevealCast => {
+                let saved = self.lock().saved.clone().ok_or("录屏已不在列表中")?;
+                if !saved.path.is_file() {
+                    return Err("录屏文件已移走或删除".into());
+                }
+                return if action == Action::PlayCast {
+                    open_external(&saved.path)
+                } else {
+                    cast::reveal(&saved.path)
+                };
+            }
+            Action::CastFolder => {
+                let dir = cast::folder().ok_or("找不到视频文件夹")?;
+                std::fs::create_dir_all(&dir).map_err(|_| "无法建立录屏文件夹")?;
+                return open_external(&dir);
+            }
             Action::Semantic(true) => return semantic::install(self),
             _ => {}
         }
@@ -259,6 +294,18 @@ impl Core {
                 m.prefs.quick_copy = !on;
                 if let Err(e) = m.save() {
                     m.prefs.quick_copy = prev;
+                    return Err(e);
+                }
+            }
+            Action::SystemSound(on) | Action::Microphone(on) => {
+                let prev = m.prefs.sound;
+                if matches!(action, Action::SystemSound(_)) {
+                    m.prefs.sound.system = on;
+                } else {
+                    m.prefs.sound.microphone = on;
+                }
+                if let Err(e) = m.save() {
+                    m.prefs.sound = prev;
                     return Err(e);
                 }
             }
@@ -317,7 +364,13 @@ impl Core {
                 self.send(Event::Hide);
                 return Ok(());
             }
-            Action::Dismiss | Action::Downloads | Action::ModelSource | Action::ModelFolder => {}
+            Action::Dismiss => m.saved = None,
+            Action::Downloads
+            | Action::ModelSource
+            | Action::ModelFolder
+            | Action::PlayCast
+            | Action::RevealCast
+            | Action::CastFolder => {}
         }
         drop(m);
         self.update();

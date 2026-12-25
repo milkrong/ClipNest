@@ -1,8 +1,9 @@
 //! Drives the real panel in a headless window with sample data.
 use super::{editor::Editor, Panel};
 use crate::{
+    cast::{Area, Cast, Saved, Target},
     edit::Edit,
-    state::{self, Core, Event, Shared},
+    state::{self, Action, Core, Event, Shared},
 };
 use clipnest::history::{self, Content};
 use futures_channel::mpsc::{unbounded, UnboundedReceiver};
@@ -12,7 +13,10 @@ use gpui_kit::{
     test::{TestEventExt as _, TestWindowExt as _},
     App, AppContext as _, Entity, MouseButton, TestAppContext, VisualTestContext, Window,
 };
-use std::time::Duration;
+use std::{
+    sync::mpsc::channel,
+    time::{Duration, Instant},
+};
 
 const SAMPLE: &[u8] = include_bytes!("../../fixtures/sample.png");
 const FULL: (u32, u32) = (1640, 776);
@@ -241,6 +245,7 @@ fn the_smallest_window_keeps_every_control_in_reach(cx: &mut TestAppContext) {
             "收藏",
             "search",
             "capture",
+            "cast",
             "settings",
             "favorite",
             "remove",
@@ -285,18 +290,25 @@ fn settings_change_state_and_clearing_asks_first(cx: &mut TestAppContext) {
     ui.click("record");
     assert!(!ui.core.recording());
     ui.click("settings");
+    ui.cx.simulate_resize(size(px(600.), px(1200.)));
+    ui.settle();
     assert_eq!(ui.checked("edit-after-capture"), Some(true));
     ui.click("edit-after-capture");
     assert!(ui.core.lock().prefs.quick_copy);
+    ui.click("system-sound");
+    assert!(ui.core.lock().prefs.sound.system && !ui.core.lock().prefs.sound.microphone);
     ui.click("remember");
     assert_eq!(ui.core.lock().prefs.restore, Some(false));
     // Demo mode never offers login items or storage.
     assert_eq!(ui.with(|w, _| w.find("login").disabled()), Some(true));
     assert_eq!(ui.with(|w, _| w.find("persist").disabled()), Some(true));
 
+    // The last row can be reached in a small window.
+    ui.cx.simulate_resize(size(px(600.), px(370.)));
+    ui.settle();
     ui.with(|window, cx| {
-        let delta = gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-600.)));
-        window.scroll("persist", delta, cx);
+        let delta = gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-2000.)));
+        window.scroll("edit-after-capture", delta, cx);
     });
     ui.settle();
     ui.click("clear");
@@ -312,11 +324,71 @@ fn settings_change_state_and_clearing_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_saved_recording_is_offered_until_dismissed(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("录屏.mp4");
+    let mut ui = Fixture::new(cx, |_| {});
+    assert_eq!(ui.click("cast"), [Event::Cast]);
+    // Demo mode explains why nothing is recorded.
+    assert!(!ui.core.begin_cast());
+    assert!(ui.settle().contains(&Event::Show));
+    assert!(ui.core.lock().notice.contains("演示模式"));
+    ui.core.perform(Action::Dismiss).unwrap();
+
+    ui.core.lock().saved = Some(Saved {
+        path: path.clone(),
+        length: Duration::from_secs(65),
+        bytes: 3_440_000,
+    });
+    ui.core.update();
+    ui.settle();
+    assert!(ui.has("play-cast") && ui.has("reveal-cast"));
+    // The file was moved in the meantime.
+    ui.click("play-cast");
+    let panel = ui.panel.clone();
+    assert!(ui.with(|_, cx| panel.read(cx).error.contains("已移走")));
+    ui.click("dismiss-cast");
+    assert!(!ui.has("play-cast"));
+    assert!(ui.core.lock().saved.is_none());
+}
+
+#[gpui_kit::test]
+fn a_running_recording_can_be_stopped_and_delays_quitting(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+    };
+    let running = |stop| Cast::Running {
+        since: Instant::now(),
+        target: Target { area, screen: area },
+        stop,
+    };
+    let (stop, stopped) = channel();
+    ui.core.lock().cast = running(stop);
+    assert!(!ui.core.begin_cast(), "the same shortcut stops it");
+    assert!(stopped.try_recv().is_ok());
+    ui.settle();
+    assert_eq!(ui.with(|w, _| w.find("cast").disabled()), Some(true));
+
+    let (stop, stopped) = channel();
+    ui.core.lock().cast = running(stop);
+    assert!(ui.core.quit_after_cast());
+    assert!(stopped.try_recv().is_ok());
+    ui.core.lock().cast = Cast::Idle;
+    assert!(!ui.core.quit_after_cast());
+}
+
+#[gpui_kit::test]
 fn storage_help_and_sharing_need_explicit_steps(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("path with spaces");
     std::fs::create_dir(&dir).unwrap();
     let mut ui = Fixture::new(cx, |m| m.root = Some(dir.clone()));
+    ui.cx.simulate_resize(size(px(600.), px(1200.)));
+    ui.settle();
     ui.click("settings");
     assert!(!ui.has("mcp"));
     ui.click("persist");
@@ -325,8 +397,6 @@ fn storage_help_and_sharing_need_explicit_steps(cx: &mut TestAppContext) {
     assert_eq!(ui.checked("persist"), Some(true));
 
     // The model, its files and the local folder are shown before any download.
-    ui.cx.simulate_resize(size(px(600.), px(1200.)));
-    ui.settle();
     ui.click("model-help");
     let value = |ui: &mut Fixture, id: &'static str| {
         ui.with(|w, _| w.find(id).value().unwrap_or_default().to_owned())
