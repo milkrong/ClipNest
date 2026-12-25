@@ -6,21 +6,40 @@ use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
 
-const MENU: [(&str, &str, Event); 4] = [
+const CAST: &str = "cast";
+const MENU: [(&str, &str, Event); 5] = [
     ("open", "打开历史", Event::Show),
     ("shot", "选区截图", Event::Capture),
+    (CAST, "录屏", Event::Cast),
     ("toggle", "暂停 / 恢复记录", Event::Toggle),
     ("quit", "退出拾片", Event::Quit),
 ];
 
+/// What the icon, its tooltip and the menu show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    pub recording: bool,
+    pub casting: bool,
+}
+
+struct Parts {
+    icon: TrayIcon,
+    cast: MenuItem,
+}
+
 fn build(
     demo: bool,
     send: Arc<dyn Fn(Event) + Send + Sync>,
-) -> Result<TrayIcon, Box<dyn std::error::Error>> {
+) -> Result<Parts, Box<dyn std::error::Error>> {
     let menu = Menu::new();
+    let mut cast = None;
     for (id, label, event) in MENU {
-        let enabled = !(demo && event == Event::Capture);
-        menu.append(&MenuItem::with_id(id, label, enabled, None))?;
+        let enabled = !(demo && matches!(event, Event::Capture | Event::Cast));
+        let item = MenuItem::with_id(id, label, enabled, None);
+        menu.append(&item)?;
+        if id == CAST {
+            cast = Some(item);
+        }
     }
     let click = send.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
@@ -43,27 +62,37 @@ fn build(
         .with_menu_on_left_click(false);
     // macOS tints template icons to match the menu bar.
     #[cfg(target_os = "macos")]
-    let tray = tray.with_icon_templated(image(false));
+    let tray = tray.with_icon_templated(image(State::default()));
     #[cfg(not(target_os = "macos"))]
-    let tray = tray.with_icon(image(false));
-    Ok(tray.build()?)
+    let tray = tray.with_icon(image(State::default()));
+    Ok(Parts {
+        icon: tray.build()?,
+        cast: cast.expect("the menu has this item"),
+    })
 }
 
-fn show_state(tray: &TrayIcon, recording: bool) {
-    let _ = tray.set_tooltip(Some(if recording {
+fn show_state(tray: &Parts, state: State) {
+    let _ = tray.icon.set_tooltip(Some(if state.casting {
+        "拾片 · 正在录屏"
+    } else if state.recording {
         "拾片 · 记录中"
     } else {
         "拾片 · 已暂停"
     }));
+    tray.cast.set_text(if state.casting {
+        "停止录屏"
+    } else {
+        "录屏"
+    });
     #[cfg(target_os = "macos")]
-    let _ = tray.set_icon_templated(Some(image(recording)));
+    let _ = tray.icon.set_icon_templated(Some(image(state)));
     #[cfg(not(target_os = "macos"))]
-    let _ = tray.set_icon(Some(image(recording)));
+    let _ = tray.icon.set_icon(Some(image(state)));
 }
 
 /// macOS and Windows deliver tray events through GPUI's own main loop.
 #[cfg(not(target_os = "linux"))]
-pub struct Tray(Option<TrayIcon>);
+pub struct Tray(Option<Parts>);
 
 #[cfg(not(target_os = "linux"))]
 impl Tray {
@@ -71,9 +100,9 @@ impl Tray {
         Self(build(demo, Arc::new(send)).ok())
     }
 
-    pub fn set_recording(&self, recording: bool) {
+    pub fn show(&self, state: State) {
         if let Some(tray) = &self.0 {
-            show_state(tray, recording);
+            show_state(tray, state);
         }
     }
 }
@@ -85,7 +114,7 @@ pub struct Tray;
 
 #[cfg(target_os = "linux")]
 thread_local! {
-    static TRAY: std::cell::RefCell<Option<TrayIcon>> = const { std::cell::RefCell::new(None) };
+    static TRAY: std::cell::RefCell<Option<Parts>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(target_os = "linux")]
@@ -108,18 +137,19 @@ impl Tray {
         Self
     }
 
-    pub fn set_recording(&self, recording: bool) {
+    pub fn show(&self, state: State) {
         gtk::glib::MainContext::default().invoke(move || {
             TRAY.with_borrow(|tray| {
                 if let Some(tray) = tray {
-                    show_state(tray, recording);
+                    show_state(tray, state);
                 }
             });
         });
     }
 }
 
-fn image(on: bool) -> Icon {
+fn image(state: State) -> Icon {
+    let on = state.recording;
     let mut pixels = vec![0u8; 32 * 32 * 4];
     for y in 0i32..32 {
         for x in 0i32..32 {
@@ -130,8 +160,14 @@ fn image(on: bool) -> Icon {
                     && (*level == 9 && on
                         || (y >= *level || *level == 9) && (y - level).abs() * 2 + dx >= 10)
             });
-            if draw {
-                let p = ((y * 32 + x) * 4) as usize;
+            // A dot in the corner, set off by a clear ring. macOS tints it too.
+            let dot = (x - 24).pow(2) + (y - 24).pow(2);
+            let p = ((y * 32 + x) * 4) as usize;
+            if state.casting && dot <= 81 {
+                if dot <= 49 {
+                    pixels[p..p + 4].copy_from_slice(&[224, 49, 49, 255]);
+                }
+            } else if draw {
                 pixels[p..p + 4].copy_from_slice(if cfg!(windows) {
                     &[26, 178, 153, 255]
                 } else {

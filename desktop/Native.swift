@@ -7,7 +7,7 @@ import AppKit
 #endif
 
 // Each result buffer transfers ownership to Rust. The caller frees it with cn_free.
-private func bytes(_ data: Data, _ count: UnsafeMutablePointer<Int>) -> UnsafeMutableRawPointer? {
+func bytes(_ data: Data, _ count: UnsafeMutablePointer<Int>) -> UnsafeMutableRawPointer? {
   count.pointee = data.count
   guard !data.isEmpty, let result = malloc(data.count) else { return nil }
   data.copyBytes(to: result.assumingMemoryBound(to: UInt8.self), count: data.count)
@@ -45,7 +45,7 @@ private func bytes(_ data: Data, _ count: UnsafeMutablePointer<Int>) -> UnsafeMu
   autoreleasepool { bytes(Data(Payload.recognize(Data(bytes: p, count: count)).utf8), n) }
 }
 typealias Callback = @convention(c) (Int32, UnsafeMutableRawPointer?, Int) -> Void
-@MainActor private let capture = Capture()
+@MainActor let capture = Capture()
 @_cdecl("cn_capture") func selectRegion(_ callback: @escaping Callback) {
   DispatchQueue.main.async {
     guard !capture.busy else {

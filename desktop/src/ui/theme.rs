@@ -11,6 +11,7 @@ icon_assets!(
     [
         ArrowUpRight,
         Circle,
+        CircleStop,
         ClipboardList,
         Crop,
         Link2,
@@ -21,9 +22,11 @@ icon_assets!(
         Share2,
         ShieldCheck,
         Sparkles,
+        Square,
         SquareDashed,
         Trash,
         Type,
+        Video,
         X
     ]
 );

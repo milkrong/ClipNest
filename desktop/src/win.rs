@@ -102,8 +102,20 @@ pub fn ocr(data: &[u8]) -> String {
     text
 }
 
-// The overlay is owned by this worker thread. It never reads pixels before mouse-up.
 pub fn capture() -> Result<Option<Vec<u8>>, String> {
+    let Some((left, top, width, height)) = region()?.filter(|r| r.2 > 1 && r.3 > 1) else {
+        return Ok(None);
+    };
+    if i64::from(width) * i64::from(height) > 24_000_000 {
+        return Err("请缩小截图区域".into());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    unsafe { pixels(left, top, width, height) }.map(Some)
+}
+
+/// Asks for a rectangle: left, top, width and height. A click leaves it empty.
+// The overlay is owned by this worker thread. It never reads pixels before mouse-up.
+pub fn region() -> Result<Option<(i32, i32, i32, i32)>, String> {
     unsafe {
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -161,7 +173,7 @@ pub fn capture() -> Result<Option<Vec<u8>>, String> {
                     let width = (a.x - b.x).abs();
                     let height = (a.y - b.y).abs();
                     if msg.message == WM_LBUTTONUP {
-                        break (width > 1 && height > 1).then_some((left, top, width, height));
+                        break Some((left, top, width, height));
                     }
                     let outer = CreateRectRgn(0, 0, w, h);
                     let hole = CreateRectRgn(left - x, top - y, left - x + width, top - y + height);
@@ -179,14 +191,7 @@ pub fn capture() -> Result<Option<Vec<u8>>, String> {
         };
         ReleaseCapture();
         DestroyWindow(hwnd);
-        let Some((left, top, width, height)) = selection else {
-            return Ok(None);
-        };
-        if i64::from(width) * i64::from(height) > 24_000_000 {
-            return Err("请缩小截图区域".into());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        pixels(left, top, width, height).map(Some)
+        Ok(selection)
     }
 }
 
