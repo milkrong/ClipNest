@@ -17,12 +17,13 @@ The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Si
 | --- | --- | --- |
 | Capture a region | Control + Option + A | Ctrl + Alt + A |
 | Toggle history | Control + Option + V | Ctrl + Alt + V |
+| Translate text on the screen | Control + Option + F | Ctrl + Alt + F |
 | Start or stop a screen recording | Control + Option + R | Ctrl + Alt + R |
 | Move through results | ↑ / ↓ | ↑ / ↓ |
 | Copy the selected item | Return | Enter |
 | Paste in another app | Command + V | Ctrl + V |
 
-Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, screen recording, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
+Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, translation, screen recording, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
 
 ### Edit an image
 
@@ -38,6 +39,19 @@ Capture a new region or select an image in history and click the pencil in the b
 Click the green button to copy the finished PNG. When recording is on, edits to a history image create a separate clip under the usual history limits. The new clip gets its own OCR result. Markup is flattened when you finish.
 
 **Privacy.** Canceling a new capture discards the draft. Only the confirmed image reaches the clipboard and history. Editing a previous clip leaves that original and any existing MCP permission in place. Redacting the copy does not revoke access to the original.
+
+### Translate text on the screen
+
+Press the translation shortcut or choose the languages button beside the capture button, then select the text. ClipNest recognizes it on your device and shows the original beside the translation. Press Enter to copy the translation. The screenshot is not kept. To translate a clip, select it in history and choose the languages icon in the preview.
+
+ClipNest translates English to Chinese and Chinese to English. It picks the direction from the text. Use the button at the bottom left to switch.
+
+- **Offline by default.** Each direction needs a model of about 45 MB. ClipNest asks before downloading it. After that, translation works without a network. The model leaves memory about a minute after its last use. It suits menus, messages, and everyday paragraphs. Expect mistakes in technical terms.
+- **Online if you choose.** In settings, expand **在线翻译服务** and enter the address, model, and key of a service compatible with the OpenAI chat API. Then turn on **使用在线翻译**. ClipNest sends the recognized text to that service, never the screenshot. Your provider may charge for it. The page always shows which engine is in use. If the service fails, you choose whether to try again or to translate offline.
+
+The service settings, including the key, are stored **unencrypted** in `translate.json` beside your preferences. On macOS and Linux only your user account can read the file.
+
+The offline engine is [fxtranslate](https://crates.io/crates/fxtranslate) with [Firefox translation models](https://github.com/mozilla/translations). Both are licensed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
 
 ### Record the screen
 
@@ -62,6 +76,7 @@ Open the gear in the top right. The switches appear in this order.
 | Launch at login | Starts ClipNest in the menu bar or system tray with the panel hidden. Check the setting again after moving the app. |
 | Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
 | Open editor after capture | Enabled by default. Turn it off to copy new captures immediately. You can still edit images in history. |
+| Online translation | Off by default. Available once a service is set up. Sends recognized text to that service. |
 | Record system sound | Off by default. Adds what the computer plays to screen recordings. |
 | Record the microphone | Off by default. The system may ask for permission on first use. |
 | Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
@@ -80,7 +95,7 @@ In settings, find the current version and click **检查更新**. Only this acti
 
 - History holds up to 50 clips or 64 MiB of original data, whichever comes first. Thumbnails, OCR text, and processing buffers use additional memory. The limit per text clip is 1 MiB. Images are limited to 24 megapixels.
 - ClipNest checks for clipboard changes about every 450 ms. Several quick copies may appear as a single change. It skips some content marked as confidential or transient. Ordinary text may still contain secrets.
-- OCR runs on your device. ClipNest does not sync your clipboard to a cloud service or simulate keystrokes to paste. An MCP client may send shared results to a remote model.
+- OCR runs on your device. Translation does too unless you turn on an online service. ClipNest does not sync your clipboard to a cloud service or simulate keystrokes to paste. An MCP client may send shared results to a remote model.
 - Clearing history leaves the system clipboard and other apps' copies intact. A running OCR job may retain a temporary image until it finishes. Late results cannot restore removed clips.
 
 ## Requirements
@@ -129,6 +144,12 @@ cargo clippy --locked --all-targets -- -D warnings
 
 See [model and MCP tests](Memory.md#testing) for optional tests with a real model and a packaged server.
 
+**Offline translation test.** This downloads both models (about 90 MB) into a temporary folder.
+
+```sh
+cargo test --locked downloads_and_translates -- --ignored
+```
+
 **macOS pasteboard test.** The `smoke` feature gives the Swift bridge a private pasteboard, so the test never touches yours. Do not distribute builds with this feature.
 
 ```sh
@@ -149,6 +170,7 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 | [Annotations](src/edit.rs) and [drawing](src/raster.rs) | Undo history and the shared renderer behind the preview and the exported PNG. |
 | [Entry point](src/main.rs) and [shell](src/shell/) | Shortcuts, single-instance behavior, tray, login item, and showing, hiding, or pinning the window. |
 | [State](src/state.rs) and [history](src/history.rs) | Recording, capture, preferences, deduplication, limits, and background OCR. |
+| [Translation](src/translate/) and [its page](src/ui/translate.rs) | Text cleanup, the offline engine, the optional online service, and [verified downloads](src/download.rs). |
 | [Screen recording](src/cast/) and [its bar](src/ui/bar.rs) | Region selection, one recorder per platform, the sound mixer, and the floating control. macOS records in [Cast.swift](Cast.swift). |
 | [Storage](src/memory.rs), [model](src/embedding.rs), and [server](src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
 | [macOS](src/mac.rs) and [Swift bridge](Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
@@ -156,6 +178,10 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 | [Linux](src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
 ## Verification
+
+### Screen translation (unreleased)
+
+Checked on December 25, 2026. On Ubuntu 24.04 x64 under Xvfb, a real window was driven through capture, recognition, the model download, both directions, copying, and an online service simulated on the same machine, including its failure. Hosted macOS 26 and Windows Server 2025 machines recognized the same picture, downloaded the models, and translated it. No real online service was tried. Selecting text by hand on macOS and Windows is still unverified.
 
 ### Screen recording (unreleased)
 

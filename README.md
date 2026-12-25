@@ -32,6 +32,7 @@ After a capture, [edit the image](desktop/README.md#edit-an-image) or press Ente
 | --- | --- | --- |
 | Capture a region | Control + Option + A | Ctrl + Alt + A |
 | Open history | Control + Option + V | Ctrl + Alt + V |
+| [Translate text on the screen](desktop/README.md#translate-text-on-the-screen) | Control + Option + F | Ctrl + Alt + F |
 | [Record the screen](desktop/README.md#record-the-screen) | Control + Option + R | Ctrl + Alt + R |
 | Select a clip | ↑ / ↓ | ↑ / ↓ |
 | Copy the selection | Return | Enter |
@@ -43,10 +44,11 @@ For editable text from an image, use the text action beside the green copy butto
 
 By default, ClipNest keeps up to **50 clips or 64 MiB** of original content in memory and clears them on quit. Pause before copying secrets. Clipboard privacy flags cannot identify every password or verification code.
 
-Three optional settings are off by default.
+Four optional settings are off by default.
 
 - **Local history** saves clips, original images, recognized text, and favorites in an **unencrypted SQLite database**.
 - **Semantic search** downloads a Chinese-language model of about 96 MB on first use. Indexing and search run locally. Plain keyword search works without the model.
+- **Online translation** sends recognized text to a service you set up yourself. Offline translation downloads a model of about 45 MB per direction after asking, then runs locally.
 - **Read-only MCP** lets a client search text you explicitly share. Each clip needs separate approval. Connected clients may forward results to external services.
 
 See [how to grant and revoke access](desktop/Memory.md#share-a-clip) before connecting a client.

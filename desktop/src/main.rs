@@ -18,6 +18,7 @@ mod shell;
 mod state;
 #[cfg(test)]
 mod tests;
+mod translate;
 mod ui;
 mod updates;
 
@@ -36,9 +37,10 @@ use shell::{
 use state::{Action, Core, Event, Model, Shared};
 use ui::{Bar, Panel};
 
-const SHORTCUTS: [(&str, Event); 3] = [
+const SHORTCUTS: [(&str, Event); 4] = [
     ("Control+Alt+A", Event::Capture),
     ("Control+Alt+V", Event::Panel),
+    ("Control+Alt+F", Event::Translate),
     ("Control+Alt+R", Event::Cast),
 ];
 
@@ -313,7 +315,7 @@ impl Shell {
                     cx,
                 );
             }
-            Event::Capture => {
+            Event::Capture | Event::Translate => {
                 if !self.core.begin_capture() {
                     return;
                 }
@@ -321,7 +323,7 @@ impl Shell {
                     // The selection overlay belongs to this app, which stays visible.
                     self.hide(cx);
                 }
-                self.core.finish_capture();
+                self.core.finish_capture(event == Event::Translate);
             }
             Event::Cast => {
                 if self.core.begin_cast() {
