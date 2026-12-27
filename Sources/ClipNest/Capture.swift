@@ -75,19 +75,25 @@ final class Shade: NSView {
   var clickable = false
   private var start: CGPoint?
   private var selection: CGRect?
+  private var dragged = false
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
   override func mouseDown(with event: NSEvent) {
     start = convert(event.locationInWindow, from: nil)
+    dragged = false
   }
   override func mouseDragged(with event: NSEvent) {
     guard let start else { return }
-    selection = Selection.rect(start, convert(event.locationInWindow, from: nil), bounds: bounds)
+    let end = convert(event.locationInWindow, from: nil)
+    if abs(start.x - end.x) >= 2 || abs(start.y - end.y) >= 2 { dragged = true }
+    selection = Selection.rect(start, end, bounds: bounds)
     needsDisplay = true
   }
   override func mouseUp(with event: NSEvent) {
+    guard start != nil else { return }
     mouseDragged(with: event)
-    finish?(selection ?? (clickable && start != nil ? bounds : nil))
+    start = nil
+    finish?(selection ?? (clickable && !dragged ? bounds : nil))
   }
   override func rightMouseDown(with event: NSEvent) { finish?(nil) }
   override func draw(_ dirtyRect: NSRect) {

@@ -304,7 +304,7 @@ fn capture() -> Command {
     command
 }
 
-const QUIET: [&str; 4] = ["-hide_banner", "-loglevel", "error", "-y"];
+const QUIET: [&str; 4] = ["-hide_banner", "-loglevel", "error", "-n"];
 
 fn ffmpeg() -> Command {
     let mut command = Command::new(FFMPEG);
@@ -421,8 +421,17 @@ impl Recorder {
     }
 }
 
+pub(super) fn has_tracks(path: &Path) -> bool {
+    path.with_extension("画面.mkv")
+        .metadata()
+        .is_ok_and(|m| m.len() > 0)
+}
+
 /// Adds the sounds to the picture, which is copied as it is.
 fn join(picture: &Path, sounds: &[&Path], path: &Path) -> Result<(), String> {
+    if path.try_exists().unwrap_or(true) {
+        return Err("录屏文件已存在或无法访问".into());
+    }
     let mut command = ffmpeg();
     command.arg("-i").arg(picture);
     for sound in sounds {
@@ -448,10 +457,6 @@ fn join(picture: &Path, sounds: &[&Path], path: &Path) -> Result<(), String> {
         .output();
     match output {
         Ok(output) if output.status.success() => Ok(()),
-        _ => {
-            let _ = std::fs::remove_file(path);
-            let folder = path.parent().unwrap_or(path).display();
-            Err(format!("画面和声音未能合并，已分别保存在 {folder}"))
-        }
+        _ => Err("画面和声音未能合并".into()),
     }
 }

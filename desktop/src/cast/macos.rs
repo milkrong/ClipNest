@@ -65,19 +65,17 @@ pub fn select() -> Result<Option<Target>, String> {
     let (code, data) = notes.recv().map_err(|_| "录屏选区中断")?;
     match code {
         1 => {
-            let numbers: Vec<i32> = data
-                .chunks_exact(4)
-                .map(|n| i32::from_ne_bytes(n.try_into().unwrap()))
-                .collect();
+            let (words, rest) = data.as_chunks::<4>();
+            if words.len() != 8 || !rest.is_empty() {
+                return Err("无法读取选区".into());
+            }
+            let numbers: Vec<_> = words.iter().copied().map(i32::from_ne_bytes).collect();
             let area = |n: &[i32]| Area {
                 x: n[0],
                 y: n[1],
                 width: n[2].max(0) as u32,
                 height: n[3].max(0) as u32,
             };
-            if numbers.len() != 8 {
-                return Err("无法读取选区".into());
-            }
             Ok(Some(Target {
                 area: area(&numbers[..4]),
                 screen: area(&numbers[4..]),

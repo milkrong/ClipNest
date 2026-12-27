@@ -1,6 +1,7 @@
 //! Screen recording: one recording at a time, saved as a file outside the history.
 #[cfg(any(test, not(target_os = "linux")))]
 mod mixer;
+mod output;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
@@ -60,6 +61,7 @@ pub enum Cast {
     #[default]
     Idle,
     Selecting,
+    Starting,
     Running {
         since: Instant,
         target: Target,
@@ -83,7 +85,7 @@ pub enum Status {
 impl Cast {
     pub fn status(&self) -> Status {
         match self {
-            Self::Idle | Self::Selecting => Status::Idle,
+            Self::Idle | Self::Selecting | Self::Starting => Status::Idle,
             Self::Running { since, target, .. } => Status::Running {
                 since: *since,
                 target: *target,
@@ -107,13 +109,6 @@ pub fn folder() -> Option<PathBuf> {
             .or_else(|| Some(dirs::home_dir()?.join("Videos")))?
             .join("ClipNest"),
     )
-}
-
-fn new_file() -> Result<PathBuf, String> {
-    let dir = folder().ok_or("找不到视频文件夹")?;
-    std::fs::create_dir_all(&dir).map_err(|_| format!("无法建立文件夹 {}", dir.display()))?;
-    let name = chrono::Local::now().format("录屏 %Y-%m-%d %H.%M.%S");
-    Ok(dir.join(format!("{name}.mp4")))
 }
 
 /// Minutes and seconds, with hours once there are any.
@@ -169,7 +164,7 @@ impl Model {
                 true
             }
             Cast::Saving => true,
-            Cast::Idle | Cast::Selecting => false,
+            Cast::Idle | Cast::Selecting | Cast::Starting => false,
         }
     }
 }
@@ -182,6 +177,9 @@ impl Core {
         if m.stop_cast() {
             drop(m);
             self.update();
+            return false;
+        }
+        if !matches!(m.cast, Cast::Idle) || m.quitting {
             return false;
         }
         let ready = if m.demo {
@@ -215,28 +213,62 @@ impl Core {
         thread::spawn(move || {
             // The panel needs a moment to leave the screen.
             thread::sleep(Duration::from_millis(100));
-            let selected = platform::select();
-            core.lock().capture = Capture::Idle;
-            let result = selected.and_then(|target| match target {
-                Some(target) => core.record(target).map(Some),
-                None => Ok(None),
-            });
-            let mut m = core.lock();
-            m.cast = Cast::Idle;
-            let reveal = !matches!(result, Ok(None));
-            match result {
-                Ok(saved) => m.saved = saved,
-                Err(e) => m.notice = e,
-            }
-            let quitting = m.quitting;
-            drop(m);
-            if quitting {
-                core.send(Event::Quit);
-            } else if reveal {
-                core.send(Event::Show);
-            }
-            core.update();
+            core.record_selection(platform::select(), |target| core.record(target));
         });
+    }
+
+    fn record_selection(
+        &self,
+        selected: Result<Option<Target>, String>,
+        record: impl FnOnce(Target) -> Result<Saved, String>,
+    ) {
+        let result = selected.and_then(|target| {
+            let target = match target {
+                Some(target) => target,
+                None => return Ok(None),
+            };
+            let mut m = self.lock();
+            if m.quitting {
+                return Ok(None);
+            }
+            // Reserve both shortcuts until the recorder has a stop handle.
+            m.cast = Cast::Starting;
+            drop(m);
+            record(target).map(Some)
+        });
+        let mut m = self.lock();
+        if matches!(m.cast, Cast::Selecting | Cast::Starting) {
+            m.capture = Capture::Idle;
+        }
+        m.cast = Cast::Idle;
+        let reveal = !matches!(result, Ok(None));
+        match result {
+            Ok(saved) => m.saved = saved,
+            Err(e) => m.notice = e,
+        }
+        let quitting = m.quitting;
+        drop(m);
+        if quitting {
+            self.send(Event::Quit);
+        } else if reveal {
+            self.send(Event::Show);
+        }
+        self.update();
+    }
+
+    fn started(&self, since: Instant, target: Target, stop: Sender<()>) {
+        let mut m = self.lock();
+        m.capture = Capture::Idle;
+        m.cast = Cast::Running {
+            since,
+            target,
+            stop,
+        };
+        if m.quitting {
+            m.stop_cast();
+        }
+        drop(m);
+        self.update();
     }
 
     fn record(&self, target: Target) -> Result<Saved, String> {
@@ -244,16 +276,12 @@ impl Core {
             return Err("录屏选区太小，请重新框选".into());
         }
         let sound = self.lock().prefs.sound;
-        let path = new_file()?;
+        let output = output::Output::new()?;
+        let path = output.path();
         let mut recorder = platform::Recorder::start(&target, sound, &path)?;
         let (stop, stopped) = channel();
         let since = Instant::now();
-        self.lock().cast = Cast::Running {
-            since,
-            target,
-            stop,
-        };
-        self.update();
+        self.started(since, target, stop);
         while stopped.recv_timeout(Duration::from_millis(200)) == Err(RecvTimeoutError::Timeout)
             && recorder.running()
         {}
@@ -261,10 +289,19 @@ impl Core {
         self.lock().cast = Cast::Saving;
         self.update();
         let result = recorder.finish();
+        // A failed Linux mux may leave valuable raw tracks and a partial MP4.
+        #[cfg(target_os = "linux")]
+        if let Err(error) = &result {
+            if platform::has_tracks(&path) {
+                return Err(format!(
+                    "{error}。原始文件保留在 {}",
+                    output.keep().display()
+                ));
+            }
+        }
         let bytes = path.metadata().map(|m| m.len()).unwrap_or_default();
         // What a failure right at the start leaves behind is no recording.
         if bytes == 0 || result.is_err() && length < Duration::from_secs(1) {
-            let _ = std::fs::remove_file(&path);
             return Err(result
                 .err()
                 .unwrap_or_else(|| "录屏没有写入任何画面，请重试".into()));
@@ -273,7 +310,7 @@ impl Core {
             self.lock().notice = e;
         }
         Ok(Saved {
-            path,
+            path: output.publish()?,
             length,
             bytes,
         })
@@ -282,8 +319,9 @@ impl Core {
     /// Lets a running recording finish its file. It then asks to quit again.
     pub fn quit_after_cast(&self) -> bool {
         let mut m = self.lock();
-        m.quitting = m.stop_cast();
-        m.quitting
+        let wait = matches!(m.cast, Cast::Starting) || m.stop_cast();
+        m.quitting = wait || matches!(m.cast, Cast::Selecting);
+        wait
     }
 }
 
@@ -298,6 +336,60 @@ pub fn reveal(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn selecting() -> Arc<Core> {
+        let (events, _) = futures_channel::mpsc::unbounded();
+        Core::new(
+            Model {
+                cast: Cast::Selecting,
+                capture: Capture::Selecting,
+                ..Default::default()
+            },
+            events,
+            None,
+        )
+    }
+
+    #[test]
+    fn a_pending_start_excludes_a_second_recording() {
+        let core = selecting();
+        let target = at(0, 0, 400, 300);
+        core.record_selection(Ok(Some(target)), |selected| {
+            assert!(matches!(core.lock().cast, Cast::Starting));
+            assert!(!core.begin_capture());
+            assert!(!core.begin_cast());
+            let (stop, stopped) = channel();
+            core.started(Instant::now(), selected, stop);
+            assert!(!core.begin_cast());
+            assert!(stopped.try_recv().is_ok());
+            Err("test stop".into())
+        });
+        assert!(matches!(core.lock().cast, Cast::Idle));
+        assert!(core.begin_capture());
+    }
+
+    #[test]
+    fn quitting_during_start_stops_the_recorder_as_soon_as_it_is_ready() {
+        let core = selecting();
+        core.record_selection(Ok(Some(at(0, 0, 400, 300))), |target| {
+            assert!(core.quit_after_cast());
+            let (stop, stopped) = channel();
+            core.started(Instant::now(), target, stop);
+            assert!(stopped.try_recv().is_ok());
+            Err("test quit".into())
+        });
+        assert!(!core.quit_after_cast());
+    }
+
+    #[test]
+    fn cancelled_selection_and_failed_start_release_both_slots() {
+        for selected in [Ok(None), Err("cancel".into()), Ok(Some(at(0, 0, 400, 300)))] {
+            let core = selecting();
+            core.record_selection(selected, |_| Err("permission denied".into()));
+            assert!(matches!(core.lock().cast, Cast::Idle));
+            assert!(core.begin_capture());
+        }
+    }
 
     const SCREEN: Area = Area {
         x: 100,
