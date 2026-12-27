@@ -35,21 +35,26 @@ impl Online {
 
     /// The key is stored as it is, readable only by this user.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let write = || -> std::io::Result<()> {
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(path)?;
-            std::io::Write::write_all(&mut file, &serde_json::to_vec(self)?)
-        };
-        write().map_err(|_| "无法保存在线翻译设置，请检查目录权限".into())
+        Self::replace_file(path, |file| {
+            serde_json::to_writer(file, self)?;
+            Ok(())
+        })
+        .map_err(|_| "无法保存在线翻译设置，请检查目录权限".into())
+    }
+
+    fn replace_file(
+        path: &Path,
+        write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        let dir = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        std::fs::create_dir_all(dir)?;
+        // NamedTempFile creates a new file with mode 0600 on Unix. Replacing
+        // the old inode also fixes permissive modes on legacy settings.
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        write(file.as_file_mut())?;
+        file.as_file().sync_all()?;
+        file.persist(path)?;
+        Ok(())
     }
 
     /// Trims the fields and the address.
@@ -105,7 +110,12 @@ impl Online {
         host(&self.url).unwrap_or_default().to_owned()
     }
 
-    pub fn translate(&self, direction: Direction, text: &str) -> Result<String, String> {
+    pub fn translate(
+        &self,
+        direction: Direction,
+        text: &str,
+        authorized: impl FnOnce() -> bool,
+    ) -> Result<String, String> {
         let service = self.clone().checked()?;
         let language = match direction {
             Direction::ToChinese => "Simplified Chinese",
@@ -137,8 +147,13 @@ impl Online {
         if !service.key.is_empty() {
             request = request.header("Authorization", format!("Bearer {}", service.key));
         }
+        let body = body.to_string();
+        // Check at dispatch, after preparing the request and before any I/O.
+        if !service.enabled || !authorized() {
+            return Err("在线翻译已取消，请重新选择原文".into());
+        }
         let mut response = request
-            .send(body.to_string())
+            .send(body)
             .map_err(|_| "无法连接在线翻译服务，请检查网络和接口地址")?;
         let status = response.status().as_u16();
         match status {
@@ -259,7 +274,9 @@ mod tests {
             r#"{"choices":[{"message":{"role":"assistant","content":" 你好 \n"}}]}"#,
         );
         assert_eq!(
-            online.translate(Direction::ToChinese, "Hello").unwrap(),
+            online
+                .translate(Direction::ToChinese, "Hello", || true)
+                .unwrap(),
             "你好"
         );
         let request = served.join().unwrap();
@@ -281,7 +298,9 @@ mod tests {
             ("200 OK", r#"{"choices":[]}"#, "没有返回"),
         ] {
             let (online, served) = serve(status, body);
-            let error = online.translate(Direction::ToEnglish, "你好").unwrap_err();
+            let error = online
+                .translate(Direction::ToEnglish, "你好", || true)
+                .unwrap_err();
             assert!(error.contains(expected), "{error}");
             assert!(!error.contains("secret"));
             served.join().unwrap();
@@ -313,6 +332,21 @@ mod tests {
         assert!(open.checked().is_err());
     }
 
+    #[test]
+    fn a_partial_write_leaves_the_old_settings_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("translate.json");
+        let online = service("https://api.example.com/v1");
+        online.save(&path).unwrap();
+        let result = Online::replace_file(&path, |file| {
+            file.write_all(b"partial")?;
+            Err(std::io::Error::other("disk full"))
+        });
+        assert!(result.is_err());
+        assert!(Online::load(&path) == online);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
     #[cfg(unix)]
     #[test]
     fn only_the_user_can_read_the_key() {
@@ -323,5 +357,12 @@ mod tests {
         online.save(&path).unwrap();
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         assert!(Online::load(&path) == online);
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut changed = online;
+        changed.key = "replacement".into();
+        changed.save(&path).unwrap();
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(Online::load(&path) == changed);
     }
 }

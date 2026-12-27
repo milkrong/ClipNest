@@ -668,3 +668,25 @@ fn the_online_service_is_opt_in(cx: &mut TestAppContext) {
     ui.click("use-offline");
     assert!(!translated(&mut ui, |p| *p == Progress::Missing).online);
 }
+
+#[gpui_kit::test]
+fn reopening_restores_the_same_translation_until_copied(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    ui.core.translate_text("hello");
+    let mut result = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    let done = result.progress.clone();
+    let panel = ui.panel.clone();
+    for progress in [Progress::Working, Progress::Downloading, done] {
+        result.progress = progress;
+        ui.core.lock().translation = Some(result.clone());
+        ui.with(|window, cx| panel.update(cx, |panel, cx| panel.opened(window, cx)));
+        ui.settle();
+        assert!(ui.has("copy-translation"));
+        assert_eq!(ui.core.lock().translation.as_ref(), Some(&result));
+    }
+    ui.click("copy-translation");
+    assert!(ui.core.lock().translation.is_none());
+    ui.with(|window, cx| panel.update(cx, |panel, cx| panel.opened(window, cx)));
+    ui.settle();
+    assert!(!ui.has("copy-translation"));
+}

@@ -149,9 +149,10 @@ impl Panel {
         self.editor.clone()
     }
 
-    /// The panel was opened again: start from the full list.
+    /// Restore the current translation, including pending OCR and downloads.
     pub fn opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reset(window, cx);
+        self.translated = None;
         self.reload(window, cx);
     }
 

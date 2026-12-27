@@ -81,6 +81,23 @@ impl Model {
         self.translation_run
     }
 
+    /// Changing consent, credentials or the destination invalidates the run,
+    /// even if the previous configuration is restored before OCR completes.
+    pub fn replace_online(&mut self, online: Online) {
+        if self.online == online {
+            return;
+        }
+        self.online = online;
+        if let Some(t) = self.translation.as_mut().filter(|t| t.online) {
+            self.translation_run += 1;
+            t.run = self.translation_run;
+            if matches!(t.progress, Progress::Reading | Progress::Working) {
+                t.progress =
+                    Progress::Failed("在线翻译设置已更改，任务已取消。请重新选择原文。".into());
+            }
+        }
+    }
+
     /// The translation, unless it was closed or started again since `run`.
     fn attempt(&mut self, run: u64) -> Option<&mut Translation> {
         self.translation.as_mut().filter(|t| t.run == run)
@@ -168,7 +185,7 @@ impl Core {
             let result = if demo {
                 Ok("松林手记\n封面标题使用粗体，正文为 16 磅。".into())
             } else if job.online {
-                online.translate(job.direction, &job.source)
+                core.translate_online(&online, &job)
             } else {
                 core.translate_offline(root, &job)
             };
@@ -180,6 +197,17 @@ impl Core {
                 },
             );
         });
+    }
+
+    fn translate_online(&self, service: &Online, job: &Translation) -> Result<String, String> {
+        service.translate(job.direction, &job.source, || {
+            let m = self.lock();
+            m.online.enabled
+                && m.online == *service
+                && m.translation.as_ref().is_some_and(|t| {
+                    t.run == job.run && t.online && t.progress == Progress::Working
+                })
+        })
     }
 
     fn translate_offline(
@@ -237,7 +265,7 @@ impl Core {
         if !m.demo {
             online.save(&m.online_path())?;
         }
-        m.online = online;
+        m.replace_online(online);
         drop(m);
         self.update();
         Ok(())
@@ -247,4 +275,96 @@ impl Core {
 /// Which offline models are on this computer.
 pub fn installed(root: Option<&PathBuf>) -> [(Direction, bool); 2] {
     Direction::ALL.map(|d| (d, root.is_some_and(|root| offline::present(root, d))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Action;
+    use std::{
+        net::TcpListener,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn a_queued_request_is_still_cancelled_after_consent_is_restored() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let service = Online {
+            enabled: true,
+            url: format!("http://{}/v1", listener.local_addr().unwrap()),
+            model: "test".into(),
+            key: String::new(),
+        };
+        let mut model = Model {
+            online: service.clone(),
+            ..Default::default()
+        };
+        let run = model.open_translation(Progress::Working);
+        let job = model.attempt(run).unwrap();
+        job.source = "queued text".into();
+        let job = job.clone();
+        model.replace_online(Online {
+            enabled: false,
+            ..service.clone()
+        });
+        model.replace_online(service.clone());
+        let (events, _) = futures_channel::mpsc::unbounded();
+        let core = Core::new(model, events, None);
+        let result = core.translate_online(&service, &job);
+        assert!(result.unwrap_err().contains("已取消"));
+        assert!(listener.accept().is_err());
+        core.report(run, Progress::Done("late reply".into()));
+        assert!(matches!(
+            core.lock().translation.as_ref().unwrap().progress,
+            Progress::Failed(_)
+        ));
+    }
+
+    #[test]
+    fn pending_ocr_cannot_send_after_online_settings_change() {
+        for change in ["disable", "replace", "re-enable"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let online = Online {
+                enabled: true,
+                url: format!("http://{}/v1", listener.local_addr().unwrap()),
+                model: "test".into(),
+                key: String::new(),
+            };
+            let model = Model {
+                path: dir.path().join("startup.json"),
+                online: online.clone(),
+                ..Default::default()
+            };
+            let (events, _) = futures_channel::mpsc::unbounded();
+            let core = Core::new(model, events, None);
+            let run = core.lock().open_translation(Progress::Reading);
+            if change == "replace" {
+                core.save_online(Online {
+                    url: format!("{}/other", online.url),
+                    ..online
+                })
+                .unwrap();
+            } else {
+                core.perform(Action::Online(false)).unwrap();
+                if change == "re-enable" {
+                    core.perform(Action::Online(true)).unwrap();
+                }
+            }
+            core.set_source(run, "private test text");
+            let start = Instant::now();
+            while Arc::strong_count(&core) > 1 {
+                assert!(listener.accept().is_err(), "{change}: unexpected request");
+                assert!(start.elapsed() < Duration::from_secs(5));
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert!(listener.accept().is_err(), "{change}");
+            assert!(matches!(
+                core.lock().translation.as_ref().unwrap().progress,
+                Progress::Failed(_)
+            ));
+        }
+    }
 }

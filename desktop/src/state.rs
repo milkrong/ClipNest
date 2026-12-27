@@ -373,6 +373,7 @@ impl Core {
                 };
                 let content = Content::Text(text.clone());
                 m.write(&content)?;
+                m.translation = None;
                 drop(m);
                 self.send(Event::Hide);
                 return Ok(());
@@ -386,7 +387,7 @@ impl Core {
                 if !m.demo {
                     online.save(&m.online_path())?;
                 }
-                m.online = online;
+                m.replace_online(online);
             }
             Action::SystemSound(on) | Action::Microphone(on) => {
                 let prev = m.prefs.sound;
