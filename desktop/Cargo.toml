@@ -7,6 +7,7 @@ rust-version = "1.100"
 description = "Region capture, clipboard history and OCR in one native panel"
 
 [dependencies]
+tempfile = "3.27"
 anyhow = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sqlite-vec = "=0.1.7"
@@ -61,7 +62,6 @@ x11rb = { version = "0.13", features = ["randr"] }
 winresource = "0.1"
 
 [dev-dependencies]
-tempfile = "3"
 gpui-kit = { version = "1.1.0", features = ["test-support"] }
 
 [features]
