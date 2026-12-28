@@ -2,6 +2,7 @@ name: Desktop release
 
 on:
   push:
+    branches: [dev]
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
@@ -14,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ inputs.publish_tag || github.ref_name }}
+  group: desktop-release-${{ inputs.publish_tag || (github.ref == 'refs/heads/dev' && github.run_id) || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -32,7 +33,7 @@ jobs:
         env:
           REQUESTED_TAG: ${{ inputs.publish_tag }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
             REQUESTED_TAG="$GITHUB_REF_NAME"
           elif [[ -n "$REQUESTED_TAG" && "$GITHUB_REF" != refs/heads/main ]]; then
             echo "::error::Manual publication requires main."
@@ -135,6 +136,41 @@ jobs:
           grep -F './usr/bin/clipnest-mcp' "$RUNNER_TEMP/deb-files"
           grep -E './usr/bin/clipnest$' "$RUNNER_TEMP/deb-files"
           sha256sum --check SHA256SUMS.txt
+      - name: Publish dev prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          build="dev.$GITHUB_RUN_NUMBER.${GITHUB_SHA:0:8}"
+          tag="dev-$VERSION-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:8}"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              echo "::error::Review the existing draft for $tag before publishing."
+              exit 1
+            fi
+            echo "::notice::$tag is already published. No assets were changed."
+            exit 0
+          fi
+          existing=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [[ -n "$existing" && "${existing%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to another commit."
+            exit 1
+          fi
+          cd packages
+          assets=()
+          for platform in macOS-arm64.zip Windows-x64.zip Linux-arm64.deb; do
+            asset="ClipNest-Desktop-$VERSION-$build-$platform"
+            mv "ClipNest-Desktop-$VERSION-$platform" "$asset"
+            assets+=("$asset")
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "ClipNest Desktop $VERSION-$build (测试版)" \
+            --notes "拾片 dev 测试版，来自提交 $GITHUB_SHA。与正式版共用本地数据，请先退出其他版本并备份数据。正式版请从 [Latest]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest) 下载。" \
+            "${assets[@]}" SHA256SUMS.txt
       - name: Publish the verified tag
         if: needs.version.outputs.tag != ''
         env:
