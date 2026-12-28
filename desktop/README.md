@@ -1,4 +1,4 @@
-# ClipNest Desktop 1.0.0
+# ClipNest Desktop 1.1.0
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
@@ -17,11 +17,13 @@ The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Si
 | --- | --- | --- |
 | Capture a region | Control + Option + A | Ctrl + Alt + A |
 | Toggle history | Control + Option + V | Ctrl + Alt + V |
+| Translate text on the screen | Control + Option + F | Ctrl + Alt + F |
+| Start or stop a screen recording | Control + Option + R | Ctrl + Alt + R |
 | Move through results | ↑ / ↓ | ↑ / ↓ |
 | Copy the selected item | Return | Enter |
 | Paste in another app | Command + V | Ctrl + V |
 
-Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
+Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, translation, screen recording, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
 
 ### Edit an image
 
@@ -38,6 +40,33 @@ Click the green button to copy the finished PNG. When recording is on, edits to 
 
 **Privacy.** Canceling a new capture discards the draft. Only the confirmed image reaches the clipboard and history. Editing a previous clip leaves that original and any existing MCP permission in place. Redacting the copy does not revoke access to the original.
 
+### Translate text on the screen
+
+Press the translation shortcut or choose the languages button beside the capture button, then select the text. ClipNest recognizes it on your device and shows the original beside the translation. Press Enter to copy the translation. The screenshot is not kept. To translate a clip, select it in history and choose the languages icon in the preview.
+
+ClipNest translates English to Chinese and Chinese to English. It picks the direction from the text. Use the button at the bottom left to switch.
+
+- **Offline by default.** Each direction needs a model of about 45 MB. ClipNest asks before downloading it. After that, translation works without a network. The model leaves memory about a minute after its last use. It suits menus, messages, and everyday paragraphs. Expect mistakes in technical terms.
+- **Online if you choose.** In settings, expand **在线翻译服务** and enter the address, model, and key of a service compatible with the OpenAI chat API. Then turn on **使用在线翻译**. ClipNest sends the recognized text to that service, never the screenshot. Your provider may charge for it. The page always shows which engine is in use. If the service fails, you choose whether to try again or to translate offline.
+
+The service settings, including the key, are stored **unencrypted** in `translate.json` beside your preferences. On macOS and Linux only your user account can read the file.
+
+The offline engine is [fxtranslate](https://crates.io/crates/fxtranslate) with [Firefox translation models](https://github.com/mozilla/translations). Both are licensed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
+
+### Record the screen
+
+Press the recording shortcut or choose the camera button beside the capture button. Drag to record a region, or click to record the whole screen under the pointer. Press Esc or right-click to cancel. A small bar shows the elapsed time. Choose **停止** on the bar, press the shortcut again, or use the tray menu to finish. On Linux the bar stays hidden when a recording fills the screen, because it would appear in the picture. Use the shortcut or the tray menu there.
+
+- Recordings are MP4 files (H.264 at 30 frames per second, with AAC sound) in the `ClipNest` folder inside your videos folder. They never enter the clipboard history, and ClipNest never uploads or deletes them. The panel offers to play the last one or show it in its folder.
+- System sound and the microphone are off by default. Turn each on in settings. With both on, they are mixed into one track.
+- If ClipNest stops unexpectedly on Linux, the picture (`.画面.mkv`) and each sound (`.mka`) stay in the folder as separate playable files.
+
+| Platform | How it records | Limits |
+| --- | --- | --- |
+| macOS 15.4 or later | ScreenCaptureKit. The control bar and other ClipNest windows are left out. | Needs the screen recording permission, and the microphone permission when that switch is on. |
+| Windows 10 or 11 | GDI, WASAPI, and Media Foundation, which are part of Windows. N editions need the Media Feature Pack. | Protected video appears black. Large screens use more processor time. |
+| Linux X11 | FFmpeg with `x11grab` and PulseAudio or PipeWire. Install FFmpeg first. | Native Wayland windows cannot be recorded. |
+
 ### Settings
 
 Open the gear in the top right. The switches appear in this order.
@@ -47,6 +76,9 @@ Open the gear in the top right. The switches appear in this order.
 | Launch at login | Starts ClipNest in the menu bar or system tray with the panel hidden. Check the setting again after moving the app. |
 | Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
 | Open editor after capture | Enabled by default. Turn it off to copy new captures immediately. You can still edit images in history. |
+| Online translation | Off by default. Available once a service is set up. Sends recognized text to that service. |
+| Record system sound | Off by default. Adds what the computer plays to screen recordings. |
+| Record the microphone | Off by default. The system may ask for permission on first use. |
 | Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
 | Local semantic search | Appears after local storage is enabled. Downloads BAAI/bge-small-zh-v1.5 (about 96 MB) on first use. Expand **模型与离线安装** for the [offline instructions](Memory.md#files-and-offline-setup). |
 | Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
@@ -63,7 +95,7 @@ In settings, find the current version and click **检查更新**. Only this acti
 
 - History holds up to 50 clips or 64 MiB of original data, whichever comes first. Thumbnails, OCR text, and processing buffers use additional memory. The limit per text clip is 1 MiB. Images are limited to 24 megapixels.
 - ClipNest checks for clipboard changes about every 450 ms. Several quick copies may appear as a single change. It skips some content marked as confidential or transient. Ordinary text may still contain secrets.
-- OCR runs on your device. ClipNest does not sync your clipboard to a cloud service or simulate keystrokes to paste. An MCP client may send shared results to a remote model.
+- OCR runs on your device. Translation does too unless you turn on an online service. ClipNest does not sync your clipboard to a cloud service or simulate keystrokes to paste. An MCP client may send shared results to a remote model.
 - Clearing history leaves the system clipboard and other apps' copies intact. A running OCR job may retain a temporary image until it finishes. Late results cannot restore removed clips.
 
 ## Requirements
@@ -74,7 +106,7 @@ Use stable Rust 1.100 or later and the native build tools for your operating sys
 | --- | --- |
 | macOS | Apple Silicon with macOS 15.4 or later and Xcode with the macOS 15.4 SDK or later. Allow screen recording when prompted for the first capture. |
 | Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and CMake. Install the OCR language packs you need. |
-| Linux preview | X11 with a working Vulkan or OpenGL driver. Software rendering through Mesa also works. Building needs Clang, CMake, and the GTK 3, AppIndicator, Fontconfig, Wayland, X11-xcb, xkbcommon-x11, libxdo, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Under Wayland, the app uses XWayland when it is available. Some shortcuts and capture may not work there. |
+| Linux preview | X11 with a working Vulkan or OpenGL driver. Software rendering through Mesa also works. Building needs Clang, CMake, and the GTK 3, AppIndicator, Fontconfig, Wayland, X11-xcb, xkbcommon-x11, libxdo, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Screen recording also needs FFmpeg. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Under Wayland, the app uses XWayland when it is available. Some shortcuts and capture may not work there. |
 
 ## Build from source
 
@@ -112,6 +144,12 @@ cargo clippy --locked --all-targets -- -D warnings
 
 See [model and MCP tests](Memory.md#testing) for optional tests with a real model and a packaged server.
 
+**Offline translation test.** This downloads both models (about 90 MB) into a temporary folder.
+
+```sh
+cargo test --locked downloads_and_translates -- --ignored
+```
+
 **macOS pasteboard test.** The `smoke` feature gives the Swift bridge a private pasteboard, so the test never touches yours. Do not distribute builds with this feature.
 
 ```sh
@@ -132,12 +170,28 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 | [Annotations](src/edit.rs) and [drawing](src/raster.rs) | Undo history and the shared renderer behind the preview and the exported PNG. |
 | [Entry point](src/main.rs) and [shell](src/shell/) | Shortcuts, single-instance behavior, tray, login item, and showing, hiding, or pinning the window. |
 | [State](src/state.rs) and [history](src/history.rs) | Recording, capture, preferences, deduplication, limits, and background OCR. |
+| [Translation](src/translate/) and [its page](src/ui/translate.rs) | Text cleanup, the offline engine, the optional online service, and [verified downloads](src/download.rs). |
+| [Screen recording](src/cast/) and [its bar](src/ui/bar.rs) | Region selection, one recorder per platform, the sound mixer, and the floating control. macOS records in [Cast.swift](Cast.swift). |
 | [Storage](src/memory.rs), [model](src/embedding.rs), and [server](src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
 | [macOS](src/mac.rs) and [Swift bridge](Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
 | [Windows](src/win.rs) | Win32 selection overlay, GDI capture after confirmation, arboard, and Windows OCR. |
 | [Linux](src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
 ## Verification
+
+### Screen translation (1.1.0)
+
+Checked on December 25, 2026. On Ubuntu 24.04 x64 under Xvfb, a real window was driven through capture, recognition, the model download, both directions, copying, and an online service simulated on the same machine, including its failure. Hosted macOS 26 and Windows Server 2025 machines recognized the same picture, downloaded the models, and translated it. No real online service was tried. Selecting text by hand on macOS and Windows is still unverified.
+
+### Screen recording (1.1.0)
+
+Checked on December 25, 2026 with synthetic pictures and sounds.
+
+- **Linux.** A real window was driven on Ubuntu 24.04 x64 under Xvfb with virtual PulseAudio devices: dragging a region, clicking a whole screen on one or two monitors, the floating bar, canceling, very short recordings, a missing sound service, quitting while recording, and killing the app. Picture and sound stayed within about 40 ms. An app that plays with a buffer of about two seconds can lose up to 0.7 s of its sound at the start.
+- **Windows Server 2025 x64.** An automated test recorded the real desktop of a hosted machine, silently and with a virtual sound device, and the files were checked. Region selection, the bar, and the tray were not tried by hand.
+- **macOS 26 on Apple Silicon.** The same automated test recorded the real desktop of a hosted machine, silently and with a system sound track. Region selection, the bar, and permission prompts were not tried by hand.
+
+Still unverified: real sound hardware, high-density displays, native Wayland sessions, and the tray menu.
 
 ### Desktop 1.0.0
 

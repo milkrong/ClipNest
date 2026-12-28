@@ -1,5 +1,12 @@
 //! Application state and every operation on it, independent of the interface.
-use crate::{editor, editor::Capture, native, search::Query, semantic};
+use crate::{
+    cast, editor,
+    editor::Capture,
+    native,
+    search::Query,
+    semantic,
+    translate::{self, Direction, Offline, Online, Progress, Translation},
+};
 use clipnest::{
     embedding,
     embedding::Cache,
@@ -20,6 +27,8 @@ pub struct Preferences {
     pub restore: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quick_copy: bool,
+    #[serde(default, skip_serializing_if = "cast::Sound::is_silent")]
+    pub sound: cast::Sound,
 }
 impl Preferences {
     fn load(path: &std::path::Path) -> Self {
@@ -45,6 +54,13 @@ pub struct Model {
     pub demo: bool,
     pub capture: Capture,
     pub edit_id: u64,
+    pub cast: cast::Cast,
+    pub saved: Option<cast::Saved>,
+    pub translation: Option<Translation>,
+    pub translation_run: u64,
+    pub online: Online,
+    /// Quit was requested while a recording was still being written.
+    pub quitting: bool,
     pub notice: String,
     pub conflict: String,
 }
@@ -56,6 +72,10 @@ impl Model {
         } else {
             self.prefs.save(&self.path)
         }
+    }
+    /// Kept apart from the preferences because it holds a key.
+    pub fn online_path(&self) -> PathBuf {
+        self.path.with_file_name("translate.json")
     }
     pub fn toggle(&mut self) -> Result<(), String> {
         let on = self.history.seen.is_none();
@@ -101,6 +121,10 @@ pub enum Event {
     /// The history shortcut: hides a focused panel, shows it otherwise.
     Panel,
     Capture,
+    /// Selects an area and translates its text.
+    Translate,
+    /// Starts or stops a screen recording.
+    Cast,
     Toggle,
     Quit,
 }
@@ -127,6 +151,21 @@ pub enum Action {
     Downloads,
     ModelSource,
     ModelFolder,
+    Translate(u64),
+    Reverse,
+    Retry,
+    /// Tries the open text again with the offline model.
+    Offline,
+    DownloadTranslator,
+    CopyTranslation,
+    CloseTranslation,
+    Online(bool),
+    TranslatorFolder,
+    SystemSound(bool),
+    Microphone(bool),
+    PlayCast,
+    RevealCast,
+    CastFolder,
 }
 
 /// One consistent view of the state for rendering.
@@ -148,6 +187,14 @@ pub struct Snapshot {
     pub edit_after_capture: bool,
     pub editing: Option<u64>,
     pub login: bool,
+    pub cast: cast::Status,
+    pub saved: Option<cast::Saved>,
+    pub sound: cast::Sound,
+    pub translation: Option<Translation>,
+    pub translators: Vec<(Direction, bool)>,
+    pub online: bool,
+    /// The host of the online service, once it is set up.
+    pub service: Option<String>,
     pub notice: String,
     pub conflict: String,
     pub demo: bool,
@@ -156,6 +203,9 @@ pub struct Snapshot {
 pub struct Core {
     model: Mutex<Model>,
     pub cache: Cache,
+    pub offline: Offline,
+    /// Held while a translation model is downloaded.
+    pub downloading: Mutex<()>,
     events: UnboundedSender<Event>,
     autostart: Option<auto_launch::AutoLaunch>,
 }
@@ -171,6 +221,8 @@ impl Core {
         Arc::new(Self {
             model: Mutex::new(model),
             cache: Cache::default(),
+            offline: Offline::default(),
+            downloading: Mutex::default(),
             events,
             autostart,
         })
@@ -225,6 +277,13 @@ impl Core {
             edit_after_capture: !m.prefs.quick_copy,
             editing: m.capture.draft().map(|d| d.id),
             login,
+            cast: m.cast.status(),
+            saved: m.saved.clone(),
+            sound: m.prefs.sound,
+            translation: m.translation.clone(),
+            translators: translate::installed(m.root.as_ref()).to_vec(),
+            online: m.online.enabled,
+            service: m.online.ready().then(|| m.online.host()),
             notice: m.notice.clone(),
             conflict: m.conflict.clone(),
             demo: m.demo,
@@ -245,6 +304,51 @@ impl Core {
                 let root = self.lock().root.clone().ok_or("本次会话无模型目录")?;
                 return semantic::open_folder(&root);
             }
+            Action::Translate(id) => {
+                let text = self
+                    .lock()
+                    .find(id)
+                    .and_then(|e| e.text.clone())
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or("没有可翻译的文字")?;
+                self.translate_text(&text);
+                return Ok(());
+            }
+            Action::Reverse => {
+                self.translate_again(|t| t.direction = t.direction.reversed());
+                return Ok(());
+            }
+            Action::Retry => {
+                self.translate_again(|_| {});
+                return Ok(());
+            }
+            Action::Offline => {
+                self.translate_again(|t| t.online = false);
+                return Ok(());
+            }
+            Action::DownloadTranslator => return self.download_model(),
+            Action::TranslatorFolder => {
+                let root = self.lock().root.clone().ok_or("本次会话无模型目录")?;
+                let dir = translate::folder(&root);
+                std::fs::create_dir_all(&dir).map_err(|_| "无法创建模型目录")?;
+                return open_external(&dir);
+            }
+            Action::PlayCast | Action::RevealCast => {
+                let saved = self.lock().saved.clone().ok_or("录屏已不在列表中")?;
+                if !saved.path.is_file() {
+                    return Err("录屏文件已移走或删除".into());
+                }
+                return if action == Action::PlayCast {
+                    open_external(&saved.path)
+                } else {
+                    cast::reveal(&saved.path)
+                };
+            }
+            Action::CastFolder => {
+                let dir = cast::folder().ok_or("找不到视频文件夹")?;
+                std::fs::create_dir_all(&dir).map_err(|_| "无法建立录屏文件夹")?;
+                return open_external(&dir);
+            }
             Action::Semantic(true) => return semantic::install(self),
             _ => {}
         }
@@ -259,6 +363,41 @@ impl Core {
                 m.prefs.quick_copy = !on;
                 if let Err(e) = m.save() {
                     m.prefs.quick_copy = prev;
+                    return Err(e);
+                }
+            }
+            Action::CloseTranslation => m.translation = None,
+            Action::CopyTranslation => {
+                let Some(Progress::Done(text)) = m.translation.as_ref().map(|t| &t.progress) else {
+                    return Err("译文还没有准备好".into());
+                };
+                let content = Content::Text(text.clone());
+                m.write(&content)?;
+                m.translation = None;
+                drop(m);
+                self.send(Event::Hide);
+                return Ok(());
+            }
+            Action::Online(on) => {
+                if on && !m.online.ready() {
+                    return Err("请先填写在线服务的地址、模型和密钥".into());
+                }
+                let mut online = m.online.clone();
+                online.enabled = on;
+                if !m.demo {
+                    online.save(&m.online_path())?;
+                }
+                m.replace_online(online);
+            }
+            Action::SystemSound(on) | Action::Microphone(on) => {
+                let prev = m.prefs.sound;
+                if matches!(action, Action::SystemSound(_)) {
+                    m.prefs.sound.system = on;
+                } else {
+                    m.prefs.sound.microphone = on;
+                }
+                if let Err(e) = m.save() {
+                    m.prefs.sound = prev;
                     return Err(e);
                 }
             }
@@ -317,7 +456,19 @@ impl Core {
                 self.send(Event::Hide);
                 return Ok(());
             }
-            Action::Dismiss | Action::Downloads | Action::ModelSource | Action::ModelFolder => {}
+            Action::Dismiss => m.saved = None,
+            Action::Translate(_)
+            | Action::Reverse
+            | Action::Retry
+            | Action::Offline
+            | Action::DownloadTranslator
+            | Action::TranslatorFolder
+            | Action::Downloads
+            | Action::ModelSource
+            | Action::ModelFolder
+            | Action::PlayCast
+            | Action::RevealCast
+            | Action::CastFolder => {}
         }
         drop(m);
         self.update();
@@ -365,7 +516,8 @@ impl Core {
         matches!(self.lock().capture, Capture::Selecting)
     }
 
-    pub fn finish_capture(self: &Arc<Self>) {
+    /// Takes the screenshot for the editor, or for a translation.
+    pub fn finish_capture(self: &Arc<Self>, translating: bool) {
         let core = self.clone();
         thread::spawn(move || {
             let result = if core.lock().demo {
@@ -376,6 +528,14 @@ impl Core {
             };
             let mut m = core.lock();
             m.capture = Capture::Idle;
+            let result = match result {
+                Ok(Some(png)) if translating => {
+                    drop(m);
+                    core.translate_shot(&png);
+                    return;
+                }
+                other => other,
+            };
             if let Err(e) = result.and_then(|shot| match shot {
                 Some(data) => m.receive_shot(Content::Png(data)),
                 None => Ok(()),
@@ -508,6 +668,7 @@ pub fn restore() -> Model {
         }
     }
     m.prefs = Preferences::load(&m.path);
+    m.online = Online::load(&m.online_path());
     m.start();
     m
 }

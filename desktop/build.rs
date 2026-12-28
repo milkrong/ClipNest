@@ -11,6 +11,7 @@ fn main() {
             "../Sources/ClipNest/Payload.swift",
             "../Sources/ClipNest/Capture.swift",
             "Native.swift",
+            "Cast.swift",
         ];
         let testing = env::var_os("CARGO_FEATURE_SMOKE").is_some();
         for file in &files {
@@ -68,5 +69,12 @@ fn main() {
             .set("ProductName", "ClipNest Desktop")
             .set("FileDescription", "ClipNest Desktop");
         resource.compile().unwrap();
+        // Windows N has no Media Foundation. The app must still start there.
+        if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            for library in ["mfplat.dll", "mfreadwrite.dll"] {
+                println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{library}");
+            }
+            println!("cargo:rustc-link-lib=delayimp");
+        }
     }
 }

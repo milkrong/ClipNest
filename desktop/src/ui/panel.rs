@@ -2,14 +2,16 @@
 use super::{
     editor::{Copied, Editor},
     render_image,
-    settings::Update,
+    settings::{Service, Update},
     theme::{self, Icon},
     Cancel, Confirm, Next, Previous,
 };
 use crate::{
+    cast::{self, Status},
     raster,
     search::{self, filter, kind_label, Category, Query},
     state::{Action, Event, Shared, Snapshot},
+    translate::Progress,
 };
 use clipnest::history::{self, Entry};
 use gpui_kit::{
@@ -36,6 +38,7 @@ pub(super) enum Page {
     Clear,
     Storage,
     Share(u64),
+    Translate,
 }
 
 impl Page {
@@ -65,6 +68,9 @@ pub struct Panel {
     pub(super) update: Update,
     pub(super) model_help: bool,
     pub(super) mcp_help: bool,
+    pub(super) service: Service,
+    /// The translation page that was opened last.
+    translated: Option<u64>,
     search: Entity<InputState>,
     placeholder: &'static str,
     category: Category,
@@ -73,7 +79,7 @@ pub struct Panel {
     use_semantic: bool,
     ranked: Option<(Query, Vec<u64>)>,
     ranking: Option<Task<()>>,
-    error: String,
+    pub(super) error: String,
     thumbs: HashMap<u64, Arc<RenderImage>>,
     preview: Option<Preview>,
     picture: Rc<Cell<Bounds<Pixels>>>,
@@ -104,6 +110,7 @@ impl Panel {
             }),
         ];
         theme::sync(window, cx);
+        let core_online = core.lock().online.clone();
         let mut panel = Self {
             core,
             data: Snapshot::default(),
@@ -111,6 +118,8 @@ impl Panel {
             update: Update::Idle,
             model_help: false,
             mcp_help: false,
+            service: Service::new(core_online, window, cx),
+            translated: None,
             search,
             placeholder: "",
             category: Category::All,
@@ -140,9 +149,10 @@ impl Panel {
         self.editor.clone()
     }
 
-    /// The panel was opened again: start from the full list.
+    /// Restore the current translation, including pending OCR and downloads.
     pub fn opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reset(window, cx);
+        self.translated = None;
         self.reload(window, cx);
     }
 
@@ -160,6 +170,7 @@ impl Panel {
         let pending = self.data.pending;
         self.data = self.core.snapshot();
         self.sync_editor(window, cx);
+        self.sync_translation(window, cx);
         let placeholder = if self.semantic() {
             "关键词或语义搜索"
         } else {
@@ -214,6 +225,15 @@ impl Panel {
             .detach();
             self.editor = Some(editor);
         }
+    }
+
+    /// Opens the page for a new translation.
+    fn sync_translation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.data.translation.as_ref().map(|t| t.page);
+        if page.is_some() && page != self.translated {
+            self.open(Page::Translate, window, cx);
+        }
+        self.translated = page;
     }
 
     pub(super) fn semantic(&self) -> bool {
@@ -393,6 +413,13 @@ impl Panel {
         cx.notify();
     }
 
+    fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Translate {
+            self.act(Action::CloseTranslation, window, cx);
+        }
+        self.open(self.page.back(), window, cx);
+    }
+
     pub(super) fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         self.error.clear();
         match self.core.perform(action) {
@@ -401,7 +428,9 @@ impl Panel {
                 Action::Persist(_) => self.open(Page::Settings, window, cx),
                 Action::Share(..) => self.open(Page::List, window, cx),
                 Action::Semantic(true) => self.use_semantic = true,
-                Action::Copy(_) | Action::CopyText(_) | Action::Clear => self.reset(window, cx),
+                Action::Copy(_) | Action::CopyText(_) | Action::CopyTranslation | Action::Clear => {
+                    self.reset(window, cx)
+                }
                 Action::Remove(_) | Action::Toggle => self.focus_search(window, cx),
                 _ => {}
             },
@@ -413,7 +442,7 @@ impl Panel {
         if self.search.read(cx).is_composing() {
             cx.propagate();
         } else if self.page != Page::List {
-            self.open(self.page.back(), window, cx);
+            self.go_back(window, cx);
         } else if !self.search.read(cx).value().is_empty() {
             self.set_query("", window, cx);
         } else {
@@ -425,6 +454,17 @@ impl Panel {
         let search = self.search.read(cx);
         let on_list = self.page == Page::List
             && (search.focus_handle(cx).is_focused(window) || self.focus.is_focused(window));
+        if self.page == Page::Translate && self.focus.is_focused(window) {
+            let done = self
+                .data
+                .translation
+                .as_ref()
+                .is_some_and(|t| matches!(t.progress, Progress::Done(_)));
+            if done {
+                self.act(Action::CopyTranslation, window, cx);
+            }
+            return;
+        }
         // Enter on a button presses it. An input method keeps its keys.
         match self.current() {
             Some(entry) if on_list && !search.is_composing() => {
@@ -461,8 +501,8 @@ impl Panel {
                         } else {
                             "返回历史"
                         })
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open(back, window, cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.go_back(window, cx);
                         })),
                 )
                 .child(div().flex_1())
@@ -470,7 +510,7 @@ impl Panel {
         }
         let semantic = self.semantic();
         let has_query = !self.search.read(cx).value().is_empty();
-        let shortcut = shortcut("A");
+        let (keys, cast_keys) = (shortcut("A"), shortcut("R"));
         bar.child(
             Input::new(&self.search)
                 .id("search")
@@ -531,14 +571,45 @@ impl Panel {
                 .outline()
                 .icon(Icon::Scan)
                 .label("截图")
-                .child(hint(&shortcut, cx))
+                .child(hint(&keys, cx))
                 .tooltip(if self.data.demo {
                     "使用示例图片模拟截图".to_owned()
                 } else {
-                    format!("选区截图 {shortcut}")
+                    format!("选区截图 {keys}")
                 })
                 .on_click(cx.listener(|this, _, _, _| this.core.send(Event::Capture))),
         )
+        .child(
+            Button::new("translate-shot")
+                .secondary()
+                .outline()
+                .icon(Icon::Languages)
+                .accessibility_label("截图翻译")
+                .tooltip(format!("截图翻译 {}", shortcut("F")))
+                .on_click(cx.listener(|this, _, _, _| this.core.send(Event::Translate))),
+        )
+        .child({
+            let casting = self.data.cast != Status::Idle;
+            Button::new("cast")
+                .secondary()
+                .outline()
+                .icon(if casting {
+                    Glyph::new(Icon::CircleStop).text_color(cx.theme().danger)
+                } else {
+                    Glyph::new(Icon::Video)
+                })
+                .accessibility_label(if casting { "停止录屏" } else { "录屏" })
+                .tooltip(format!(
+                    "{} {cast_keys}",
+                    if casting {
+                        "停止录屏"
+                    } else {
+                        "录屏，拖动框选或单击选择"
+                    }
+                ))
+                .disabled(self.data.cast == Status::Saving)
+                .on_click(cx.listener(|this, _, _, _| this.core.send(Event::Cast)))
+        })
         .child(
             Button::new("settings")
                 .ghost()
@@ -561,6 +632,47 @@ impl Panel {
                 this.act(Action::Dismiss, window, cx);
             }))
         }))
+    }
+
+    /// Offers the recording that was just saved.
+    fn saved(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let saved = self.data.saved.as_ref()?;
+        let button = |id, label, action| {
+            Button::new(id)
+                .small()
+                .outline()
+                .label(label)
+                .on_click(cx.listener(move |this, _, window, cx| this.act(action, window, cx)))
+        };
+        Some(
+            h_flex()
+                .id("saved")
+                .flex_none()
+                .px_2p5()
+                .py_1p5()
+                .gap_2()
+                .text_xs()
+                .bg(cx.theme().accent)
+                .text_color(cx.theme().accent_foreground)
+                .child(Glyph::new(Icon::Video).small())
+                .child(div().flex_1().min_w_0().truncate().child(format!(
+                    "录屏已保存 · {} · {}",
+                    cast::clock(saved.length),
+                    cast::size(saved.bytes)
+                )))
+                .child(button("play-cast", "播放", Action::PlayCast))
+                .child(button("reveal-cast", "打开位置", Action::RevealCast))
+                .child(
+                    Button::new("dismiss-cast")
+                        .ghost()
+                        .small()
+                        .icon(Icon::X)
+                        .tooltip("关闭提示")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.act(Action::Dismiss, window, cx);
+                        })),
+                ),
+        )
     }
 
     fn row(&self, entry: &Arc<Entry>, active: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -758,6 +870,18 @@ impl Panel {
                             } else {
                                 this.open(Page::Share(id), window, cx);
                             }
+                        })),
+                )
+            })
+            .when(has_text, |bar| {
+                bar.child(
+                    Button::new("translate")
+                        .ghost()
+                        .small()
+                        .icon(Icon::Languages)
+                        .tooltip("翻译文字")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.act(Action::Translate(id), window, cx);
                         })),
                 )
             })
@@ -1179,11 +1303,13 @@ impl Render for Panel {
             .on_action(cx.listener(|this, _: &Next, window, cx| this.step(1, window, cx)))
             .child(self.header(cx))
             .children(self.alert(cx))
+            .children(self.saved(cx))
             .child(match self.page {
                 Page::List => self.history(cx).into_any_element(),
                 Page::Settings => self.settings_page(cx).into_any_element(),
                 Page::Clear => self.clear_page(cx).into_any_element(),
                 Page::Storage => self.storage_page(cx).into_any_element(),
+                Page::Translate => self.translate_page(cx).into_any_element(),
                 Page::Share(id) => self.share_page(id, cx).into_any_element(),
             })
     }

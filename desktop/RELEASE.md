@@ -1,24 +1,22 @@
-ClipNest combines region capture, local OCR, and searchable clipboard history. This release includes the desktop app and the read-only MCP helper. The interface is in Simplified Chinese.
+ClipNest 1.1 adds screen recording and English–Chinese translation to the desktop app. The interface is in Simplified Chinese. Quit older copies before launching this version.
 
-### A native app
+### Record a region or a full screen
 
-ClipNest 1.0 replaces the Tauri and web interface with native views built on [GPUI Kit](https://gpui-kit.com). The layout, shortcuts, and settings stay the same.
+Press **Control + Option + R** on macOS or **Ctrl + Alt + R** on Windows and Linux. Drag to select a region or click to record one screen. Press the shortcut again to finish. Open the MP4 from the panel or find it in the ClipNest folder in Videos.
 
-- The app no longer needs WebView2 on Windows or WebKitGTK on Linux.
-- Finished edits keep the color profile of the original image, so wide-gamut screenshots keep their colors when you copy them.
-- Text labels, shapes, and crops look the same in the editor and in the copied PNG.
+- Microphone and system audio are off by default. Enable either or both in settings.
+- On macOS, allow screen recording and, if needed, microphone access. Windows N editions need the Media Feature Pack. Linux recording requires X11 and FFmpeg.
 
-### Upgrading from 0.5
+### Translate text on the screen
 
-- Quit the old version before you start this one. Both use the same shortcuts and data.
-- Saved history, favorites, MCP permissions, preferences, and the login item carry over.
-- On Windows, extract the new folder to the same place. `WebView2Loader.dll` from the old folder is no longer used.
+Press **Control + Option + F** on macOS or **Ctrl + Alt + F** on Windows and Linux. Select text on screen and press Enter to copy the translation. You can also translate an item from history.
+
+- Offline translation asks before downloading a model (about 45 MB per direction). Recognition and translation then run on the device.
+- Online translation is optional. It sends recognized text to the service you configure. Service credentials are stored unencrypted in `translate.json`.
 
 ### Known limits
 
-- The packages passed automated tests on all three platforms. The new interface has had little hands-on use on macOS and Windows. Please [report problems](https://github.com/milkrong/ClipNest/issues) with the tray, shortcuts, capture, or input methods.
-- Linux needs a working Vulkan or OpenGL driver. With Fcitx, the candidate list appears at the lower left of the window.
-- macOS may ask for screen recording permission again.
+Hardware audio devices and multi-display setups have limited hands-on coverage. Linux needs a Vulkan or OpenGL driver. Please [report issues](https://github.com/milkrong/ClipNest/issues) with your operating system and display setup.
 
 ### Downloads
 
@@ -33,7 +31,7 @@ Download the file whose name ends in the indicated suffix. Compare its SHA-256 d
 ### First run
 
 - Quit older copies first. Use **Control + Option + A** to capture a region and **Control + Option + V** to open history on macOS. On Windows and Linux, use **Ctrl + Alt + A** and **Ctrl + Alt + V**.
-- Recording starts paused on a fresh install. Local history, semantic search, and MCP access are opt-in. Local history uses an **unencrypted** SQLite database.
+- Clipboard history starts paused on a fresh install. Local history, semantic search, and MCP access are opt-in. Local history uses an **unencrypted** SQLite database.
 - The optional Chinese semantic search model downloads separately (about 96 MB). MCP exposes only text from clips you explicitly approve. Clients may send results to external services.
 
-[Desktop guide](https://github.com/milkrong/ClipNest/tree/main/desktop) · [Privacy and MCP setup](https://github.com/milkrong/ClipNest/blob/main/desktop/Memory.md)
+[Desktop guide](https://github.com/milkrong/ClipNest/tree/v1.1.0/desktop) · [Privacy and MCP setup](https://github.com/milkrong/ClipNest/blob/v1.1.0/desktop/Memory.md)

@@ -1,6 +1,7 @@
 """Build and validate the files for one ClipNest Desktop release."""
 import argparse
 import hashlib
+import json
 import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -41,10 +42,33 @@ def windows(target, output):
             archive.write(file, name + "/" + file.name)
 
 
+def promote(output, run, sha):
+    """Verify the exact preview files before giving them stable names."""
+    prefix = f"ClipNest-Desktop-{version()}-"
+    preview = f"{prefix}dev.{run}.{sha}-"
+    sums = (output / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+    expected = {}
+    renames = {}
+    for suffix in SUFFIXES:
+        source = output / (preview + suffix)
+        expected[source.name] = hashlib.sha256(source.read_bytes()).hexdigest()
+        renames[source] = output / (prefix + suffix)
+    if set(output.iterdir()) != set(renames) | {output / "SHA256SUMS.txt"}:
+        raise SystemExit("Unexpected prerelease assets.")
+    if sorted(sums) != sorted(f"{digest}  {name}" for name, digest in expected.items()):
+        raise SystemExit("Prerelease checksum mismatch.")
+    for source, target in renames.items():
+        source.rename(target)
+    checksums(output)
+
+
+SUFFIXES = ("Linux-arm64.deb", "Windows-x64.zip", "macOS-arm64.zip")
+
+
 def checksums(output):
     prefix = f"ClipNest-Desktop-{version()}-"
     lines = []
-    for suffix in ["Linux-arm64.deb", "Windows-x64.zip", "macOS-arm64.zip"]:
+    for suffix in SUFFIXES:
         path = output / (prefix + suffix)
         if not path.is_file() or not path.stat().st_size:
             raise SystemExit(f"Missing or empty package: {path.name}")
@@ -60,6 +84,10 @@ def checksums(output):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         lines.append(f"{digest}  {path.name}\n")
     (output / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii")
+    manifest = {"version": version(), "sizes": {
+        prefix + suffix: (output / (prefix + suffix)).stat().st_size for suffix in SUFFIXES
+    }}
+    (output / "clipnest-site.json").write_text(json.dumps(manifest) + "\n", encoding="ascii")
 
 
 if __name__ == "__main__":
@@ -70,10 +98,16 @@ if __name__ == "__main__":
     win.add_argument("target", type=Path)
     win.add_argument("output", type=Path)
     commands.add_parser("checksums").add_argument("output", type=Path)
+    preview = commands.add_parser("promote")
+    preview.add_argument("output", type=Path)
+    preview.add_argument("run", type=int)
+    preview.add_argument("sha")
     args = parser.parse_args()
     if args.command == "version":
         print(version(args.tag))
     elif args.command == "windows":
         windows(args.target, args.output)
+    elif args.command == "promote":
+        promote(args.output, args.run, args.sha)
     else:
         checksums(args.output)

@@ -15,7 +15,7 @@ extern "C" {
     fn cn_free(p: *mut c_void);
 }
 // Swift exports malloc-owned buffers. Copy before releasing exactly once.
-unsafe fn take(p: *mut c_void, n: usize) -> Option<Vec<u8>> {
+pub unsafe fn take(p: *mut c_void, n: usize) -> Option<Vec<u8>> {
     if p.is_null() {
         return None;
     }

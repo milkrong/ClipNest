@@ -1,8 +1,10 @@
 //! Drives the real panel in a headless window with sample data.
 use super::{editor::Editor, Panel};
 use crate::{
+    cast::{Area, Cast, Saved, Target},
     edit::Edit,
-    state::{self, Core, Event, Shared},
+    state::{self, Action, Core, Event, Shared},
+    translate::{Direction, Online, Progress, Translation},
 };
 use clipnest::history::{self, Content};
 use futures_channel::mpsc::{unbounded, UnboundedReceiver};
@@ -12,7 +14,10 @@ use gpui_kit::{
     test::{TestEventExt as _, TestWindowExt as _},
     App, AppContext as _, Entity, MouseButton, TestAppContext, VisualTestContext, Window,
 };
-use std::time::Duration;
+use std::{
+    sync::mpsc::channel,
+    time::{Duration, Instant},
+};
 
 const SAMPLE: &[u8] = include_bytes!("../../fixtures/sample.png");
 const FULL: (u32, u32) = (1640, 776);
@@ -241,6 +246,7 @@ fn the_smallest_window_keeps_every_control_in_reach(cx: &mut TestAppContext) {
             "收藏",
             "search",
             "capture",
+            "cast",
             "settings",
             "favorite",
             "remove",
@@ -285,18 +291,25 @@ fn settings_change_state_and_clearing_asks_first(cx: &mut TestAppContext) {
     ui.click("record");
     assert!(!ui.core.recording());
     ui.click("settings");
+    ui.cx.simulate_resize(size(px(600.), px(1200.)));
+    ui.settle();
     assert_eq!(ui.checked("edit-after-capture"), Some(true));
     ui.click("edit-after-capture");
     assert!(ui.core.lock().prefs.quick_copy);
+    ui.click("system-sound");
+    assert!(ui.core.lock().prefs.sound.system && !ui.core.lock().prefs.sound.microphone);
     ui.click("remember");
     assert_eq!(ui.core.lock().prefs.restore, Some(false));
     // Demo mode never offers login items or storage.
     assert_eq!(ui.with(|w, _| w.find("login").disabled()), Some(true));
     assert_eq!(ui.with(|w, _| w.find("persist").disabled()), Some(true));
 
+    // The last row can be reached in a small window.
+    ui.cx.simulate_resize(size(px(600.), px(370.)));
+    ui.settle();
     ui.with(|window, cx| {
-        let delta = gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-600.)));
-        window.scroll("persist", delta, cx);
+        let delta = gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-2000.)));
+        window.scroll("edit-after-capture", delta, cx);
     });
     ui.settle();
     ui.click("clear");
@@ -312,11 +325,71 @@ fn settings_change_state_and_clearing_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_saved_recording_is_offered_until_dismissed(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("录屏.mp4");
+    let mut ui = Fixture::new(cx, |_| {});
+    assert_eq!(ui.click("cast"), [Event::Cast]);
+    // Demo mode explains why nothing is recorded.
+    assert!(!ui.core.begin_cast());
+    assert!(ui.settle().contains(&Event::Show));
+    assert!(ui.core.lock().notice.contains("演示模式"));
+    ui.core.perform(Action::Dismiss).unwrap();
+
+    ui.core.lock().saved = Some(Saved {
+        path: path.clone(),
+        length: Duration::from_secs(65),
+        bytes: 3_440_000,
+    });
+    ui.core.update();
+    ui.settle();
+    assert!(ui.has("play-cast") && ui.has("reveal-cast"));
+    // The file was moved in the meantime.
+    ui.click("play-cast");
+    let panel = ui.panel.clone();
+    assert!(ui.with(|_, cx| panel.read(cx).error.contains("已移走")));
+    ui.click("dismiss-cast");
+    assert!(!ui.has("play-cast"));
+    assert!(ui.core.lock().saved.is_none());
+}
+
+#[gpui_kit::test]
+fn a_running_recording_can_be_stopped_and_delays_quitting(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+    };
+    let running = |stop| Cast::Running {
+        since: Instant::now(),
+        target: Target { area, screen: area },
+        stop,
+    };
+    let (stop, stopped) = channel();
+    ui.core.lock().cast = running(stop);
+    assert!(!ui.core.begin_cast(), "the same shortcut stops it");
+    assert!(stopped.try_recv().is_ok());
+    ui.settle();
+    assert_eq!(ui.with(|w, _| w.find("cast").disabled()), Some(true));
+
+    let (stop, stopped) = channel();
+    ui.core.lock().cast = running(stop);
+    assert!(ui.core.quit_after_cast());
+    assert!(stopped.try_recv().is_ok());
+    ui.core.lock().cast = Cast::Idle;
+    assert!(!ui.core.quit_after_cast());
+}
+
+#[gpui_kit::test]
 fn storage_help_and_sharing_need_explicit_steps(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("path with spaces");
     std::fs::create_dir(&dir).unwrap();
     let mut ui = Fixture::new(cx, |m| m.root = Some(dir.clone()));
+    ui.cx.simulate_resize(size(px(600.), px(1200.)));
+    ui.settle();
     ui.click("settings");
     assert!(!ui.has("mcp"));
     ui.click("persist");
@@ -325,8 +398,6 @@ fn storage_help_and_sharing_need_explicit_steps(cx: &mut TestAppContext) {
     assert_eq!(ui.checked("persist"), Some(true));
 
     // The model, its files and the local folder are shown before any download.
-    ui.cx.simulate_resize(size(px(600.), px(1200.)));
-    ui.settle();
     ui.click("model-help");
     let value = |ui: &mut Fixture, id: &'static str| {
         ui.with(|w, _| w.find(id).value().unwrap_or_default().to_owned())
@@ -472,4 +543,150 @@ fn editing_history_adds_a_copy(cx: &mut TestAppContext) {
     assert_eq!(model.history.items.len(), 6);
     assert_ne!(model.history.items[0].info, "1640 × 776");
     assert_eq!(model.history.items[1].content.bytes(), SAMPLE);
+}
+
+/// Waits for a translation, which runs on its own thread.
+fn translated(ui: &mut Fixture, done: impl Fn(&Progress) -> bool) -> Translation {
+    let start = Instant::now();
+    loop {
+        ui.settle();
+        // What the page shows, which follows the state shortly after.
+        let panel = ui.panel.clone();
+        let translation = ui.with(|_, cx| panel.read(cx).data.translation.clone());
+        let translation = translation.unwrap();
+        if done(&translation.progress) {
+            return translation;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{translation:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[gpui_kit::test]
+fn text_is_translated_and_copied(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    let events = ui.click("translate-shot");
+    assert!(events.contains(&Event::Translate));
+    let count = ui.core.lock().history.items.len();
+    ui.core.translate_shot(SAMPLE);
+    translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(
+        ui.core.lock().history.items.len(),
+        count,
+        "the screenshot is not kept"
+    );
+    assert_ne!(
+        ui.with(|w, _| w.find("copy-translation").disabled()),
+        Some(true)
+    );
+    ui.click("back");
+    assert!(ui.core.lock().translation.is_none());
+
+    // The first entry is a picture, the second one is text.
+    ui.press("down");
+    ui.click("translate");
+    let first = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(first.direction, Direction::ToEnglish);
+    ui.click("reverse");
+    let second = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    assert_eq!(second.direction, Direction::ToChinese);
+    assert_eq!(second.source, first.source);
+    let events = ui.press("enter");
+    assert!(events.contains(&Event::Hide), "Enter copies and hides");
+    ui.press("escape");
+    assert!(!ui.has("reverse"));
+}
+
+#[gpui_kit::test]
+fn a_model_is_downloaded_only_after_asking(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().to_owned();
+    let mut ui = Fixture::new(cx, |m| {
+        m.demo = false;
+        m.path = dir.join("startup.json");
+        m.root = Some(dir.clone());
+    });
+    ui.core.translate_text("Save changes?");
+    let page = translated(&mut ui, |p| *p == Progress::Missing);
+    assert!(!page.online);
+    assert!(ui.has("download-translator"));
+    assert_eq!(
+        ui.with(|w, _| w.find("copy-translation").disabled()),
+        Some(true)
+    );
+    assert!(!dir.join("translation").exists(), "nothing was fetched");
+    ui.core.translate_text(" \n ");
+    let empty = translated(&mut ui, |p| matches!(p, Progress::Failed(_)));
+    assert!(empty.source.is_empty());
+    assert!(!ui.has("retry"), "there is nothing to try again");
+    ui.core.translate_text(&"word ".repeat(10_000));
+    assert!(translated(&mut ui, |p| *p == Progress::Missing).cut);
+}
+
+#[gpui_kit::test]
+fn the_online_service_is_opt_in(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().to_owned();
+    let mut ui = Fixture::new(cx, |m| {
+        m.demo = false;
+        m.path = dir.join("startup.json");
+        m.root = Some(dir.clone());
+    });
+    ui.cx.simulate_resize(size(px(600.), px(1400.)));
+    ui.settle();
+    ui.click("settings");
+    assert_eq!(ui.with(|w, _| w.find("online").disabled()), Some(true));
+    ui.click("service");
+    let mut fill = |id: &'static str, text: &str| {
+        ui.click(id);
+        ui.input(text);
+    };
+    // Nothing listens on this port.
+    fill("service-url", "http://127.0.0.1:9/v1");
+    fill("service-model", "test-model");
+    fill("service-key", "secret-key");
+    ui.click("service-save");
+    assert!(ui.core.lock().online.ready());
+    assert!(!ui.core.lock().online.enabled, "saving does not turn it on");
+    assert_eq!(ui.checked("online"), Some(false));
+    let shown = format!("{:?}", ui.core.snapshot().service);
+    assert_eq!(shown, r#"Some("127.0.0.1")"#);
+
+    ui.core.translate_text("Hello");
+    assert!(!translated(&mut ui, |p| *p == Progress::Missing).online);
+    ui.click("back");
+    ui.click("settings");
+    ui.click("online");
+    assert!(ui.core.lock().online.enabled);
+    let stored = Online::load(&dir.join("translate.json"));
+    assert!(stored.enabled && stored.key == "secret-key");
+
+    // A failure asks what to do instead of changing the engine.
+    ui.core.translate_text("Hello");
+    let failed = translated(&mut ui, |p| matches!(p, Progress::Failed(_)));
+    assert!(failed.online && ui.has("retry"));
+    ui.click("use-offline");
+    assert!(!translated(&mut ui, |p| *p == Progress::Missing).online);
+}
+
+#[gpui_kit::test]
+fn reopening_restores_the_same_translation_until_copied(cx: &mut TestAppContext) {
+    let mut ui = Fixture::new(cx, |_| {});
+    ui.core.translate_text("hello");
+    let mut result = translated(&mut ui, |p| matches!(p, Progress::Done(_)));
+    let done = result.progress.clone();
+    let panel = ui.panel.clone();
+    for progress in [Progress::Working, Progress::Downloading, done] {
+        result.progress = progress;
+        ui.core.lock().translation = Some(result.clone());
+        ui.with(|window, cx| panel.update(cx, |panel, cx| panel.opened(window, cx)));
+        ui.settle();
+        assert!(ui.has("copy-translation"));
+        assert_eq!(ui.core.lock().translation.as_ref(), Some(&result));
+    }
+    ui.click("copy-translation");
+    assert!(ui.core.lock().translation.is_none());
+    ui.with(|window, cx| panel.update(cx, |panel, cx| panel.opened(window, cx)));
+    ui.settle();
+    assert!(!ui.has("copy-translation"));
 }

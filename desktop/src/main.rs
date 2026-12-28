@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod cast;
 mod edit;
 mod editor;
 #[cfg(target_os = "macos")]
@@ -17,6 +18,7 @@ mod shell;
 mod state;
 #[cfg(test)]
 mod tests;
+mod translate;
 mod ui;
 mod updates;
 
@@ -24,16 +26,22 @@ use futures_channel::mpsc::{unbounded, UnboundedReceiver};
 use futures_util::StreamExt;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use gpui_kit::{
-    px, size, ActivationPolicy, AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, QuitMode,
-    TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions,
+    point, px, size, ActivationPolicy, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds,
+    Entity, QuitMode, TitlebarOptions, WindowBounds, WindowDecorations, WindowKind, WindowOptions,
 };
-use shell::{instance, tray::Tray, window};
+use shell::{
+    instance,
+    tray::{self, Tray},
+    window,
+};
 use state::{Action, Core, Event, Model, Shared};
-use ui::Panel;
+use ui::{Bar, Panel};
 
-const SHORTCUTS: [(&str, Event); 2] = [
+const SHORTCUTS: [(&str, Event); 4] = [
     ("Control+Alt+A", Event::Capture),
     ("Control+Alt+V", Event::Panel),
+    ("Control+Alt+F", Event::Translate),
+    ("Control+Alt+R", Event::Cast),
 ];
 
 fn main() {
@@ -95,6 +103,8 @@ struct Shell {
     window: AnyWindowHandle,
     panel: Entity<Panel>,
     tray: Tray,
+    /// The control shown while the screen is recorded.
+    bar: Option<AnyWindowHandle>,
     visible: bool,
     _shortcuts: Option<GlobalHotKeyManager>,
 }
@@ -162,6 +172,7 @@ fn start(mut model: Model, login: bool, cx: &mut App) {
             window,
             panel,
             tray,
+            bar: None,
             visible: false,
             _shortcuts: shortcuts,
         };
@@ -201,13 +212,73 @@ impl Shell {
     async fn run(&mut self, mut inbox: UnboundedReceiver<Event>, cx: &mut AsyncApp) {
         while let Some(event) = inbox.next().await {
             self.handle(event, cx);
+            self.sync_bar(cx).await;
+        }
+    }
+
+    /// Opens or closes the recording control to match the state.
+    async fn sync_bar(&mut self, cx: &mut AsyncApp) {
+        let status = self.core.lock().cast.status();
+        let target = match (status, self.bar) {
+            (cast::Status::Running { target, .. }, None) => target,
+            (cast::Status::Idle, Some(bar)) => {
+                self.bar = None;
+                let _ = bar.update(cx, |_, window, _| window.remove_window());
+                return;
+            }
+            _ => return,
+        };
+        if !self.visible {
+            // The selection may have left this app in front of the one to record.
+            cx.update(|cx| cx.hide());
+        }
+        let scale = self
+            .window
+            .update(cx, |_, window, _| window::density(window))
+            .unwrap_or(1.);
+        let (width, height) = Bar::SIZE;
+        let pixels = |length: f32| (length * scale).ceil() as u32;
+        let size_on_screen = (pixels(width), pixels(height));
+        let Some(place) = cast::beside(
+            &target,
+            size_on_screen,
+            pixels(10.) as i32,
+            cast::HIDES_OWN_WINDOWS,
+        ) else {
+            // It would appear in the picture. The tray and the shortcut still stop it.
+            return;
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(place.0 as f32 / scale), px(place.1 as f32 / scale)),
+                size(px(width), px(height)),
+            ))),
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            is_resizable: false,
+            is_minimizable: false,
+            app_id: Some("clipnest".into()),
+            show: false,
+            focus: false,
+            ..Default::default()
+        };
+        let core = self.core.clone();
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(options, cx, move |_, cx| cx.new(|cx| Bar::new(core, cx)))
+        });
+        if let Ok((bar, _)) = opening.await {
+            let _ = bar.update(cx, |_, window, _| window::float(window, place));
+            self.bar = Some(bar);
         }
     }
 
     fn handle(&mut self, event: Event, cx: &mut AsyncApp) {
         match event {
             Event::Changed => {
-                self.tray.set_recording(self.core.recording());
+                self.tray.show(tray::State {
+                    recording: self.core.recording(),
+                    casting: self.core.lock().cast.status() != cast::Status::Idle,
+                });
                 let panel = self.panel.clone();
                 let _ = self.window.update(cx, |_, window, cx| {
                     panel.update(cx, |panel, cx| panel.reload(window, cx))
@@ -244,7 +315,7 @@ impl Shell {
                     cx,
                 );
             }
-            Event::Capture => {
+            Event::Capture | Event::Translate => {
                 if !self.core.begin_capture() {
                     return;
                 }
@@ -252,7 +323,13 @@ impl Shell {
                     // The selection overlay belongs to this app, which stays visible.
                     self.hide(cx);
                 }
-                self.core.finish_capture();
+                self.core.finish_capture(event == Event::Translate);
+            }
+            Event::Cast => {
+                if self.core.begin_cast() {
+                    self.hide(cx);
+                    self.core.run_cast();
+                }
             }
             Event::Toggle => {
                 if let Err(e) = self.core.perform(Action::Toggle) {
@@ -260,7 +337,11 @@ impl Shell {
                     self.handle(Event::Show, cx);
                 }
             }
-            Event::Quit => cx.update(|cx| cx.quit()),
+            Event::Quit => {
+                if !self.core.quit_after_cast() {
+                    cx.update(|cx| cx.quit());
+                }
+            }
         }
     }
 
