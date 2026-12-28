@@ -7,9 +7,10 @@ use tray_icon::{
 };
 
 const CAST: &str = "cast";
-const MENU: [(&str, &str, Event); 5] = [
+const MENU: [(&str, &str, Event); 6] = [
     ("open", "打开历史", Event::Show),
     ("shot", "选区截图", Event::Capture),
+    ("translate", "截图翻译", Event::Translate),
     (CAST, "录屏", Event::Cast),
     ("toggle", "暂停 / 恢复记录", Event::Toggle),
     ("quit", "退出拾片", Event::Quit),
@@ -34,7 +35,7 @@ fn build(
     let menu = Menu::new();
     let mut cast = None;
     for (id, label, event) in MENU {
-        let enabled = !(demo && matches!(event, Event::Capture | Event::Cast));
+        let enabled = !(demo && matches!(event, Event::Capture | Event::Translate | Event::Cast));
         let item = MenuItem::with_id(id, label, enabled, None);
         menu.append(&item)?;
         if id == CAST {

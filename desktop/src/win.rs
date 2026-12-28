@@ -95,7 +95,12 @@ pub fn ocr(data: &[u8]) -> String {
             gray.height() as i32,
         )?;
         let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
-        Ok(engine.RecognizeAsync(&bitmap)?.get()?.Text()?.to_string())
+        // The text of the whole result has no line breaks.
+        let mut lines = Vec::new();
+        for line in engine.RecognizeAsync(&bitmap)?.get()?.Lines()? {
+            lines.push(line.Text()?.to_string());
+        }
+        Ok(lines.join("\n"))
     };
     let text = recognize().unwrap_or_default();
     unsafe { RoUninitialize() };

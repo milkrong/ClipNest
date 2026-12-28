@@ -6,6 +6,7 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod translate;
 
 pub use bar::Bar;
 pub use panel::Panel;

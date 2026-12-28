@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     state::{Action, Event},
+    translate::Online,
     updates,
 };
 use gpui_kit::{
@@ -13,10 +14,12 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         collapsible::Collapsible,
         h_flex,
+        input::{Input, InputState},
         scroll::ScrollableElement as _,
         switch::Switch,
         v_flex, ActiveTheme as _, Disableable as _, Icon as Glyph, Sizable as _, StyledExt as _,
     },
+    prelude::FluentBuilder as _,
     *,
 };
 
@@ -36,6 +39,45 @@ impl Update {
             Self::Current => "已是最新版本。".into(),
             Self::Available(version) => format!("发现新版本 v{version}").into(),
             Self::Failed(error) => error.clone().into(),
+        }
+    }
+}
+
+/// The fields of the online translation service.
+pub(super) struct Service {
+    open: bool,
+    url: Entity<InputState>,
+    model: Entity<InputState>,
+    key: Entity<InputState>,
+    saved: bool,
+}
+
+impl Service {
+    pub(super) fn new(online: Online, window: &mut Window, cx: &mut Context<Panel>) -> Self {
+        let mut field = |hint: &'static str, value: String, masked: bool| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(hint)
+                    .default_value(value)
+                    .masked(masked)
+            })
+        };
+        // The stored key is never shown again.
+        let hint = if online.key.is_empty() {
+            "接口密钥"
+        } else {
+            "密钥已保存，留空则不更改"
+        };
+        Self {
+            open: false,
+            url: field(
+                "接口地址，例如 https://api.example.com/v1",
+                online.url,
+                false,
+            ),
+            model: field("模型名称", online.model, false),
+            key: field(hint, String::new(), true),
+            saved: false,
         }
     }
 }
@@ -121,6 +163,112 @@ impl Panel {
             .child(step(
                 "3. 再次开启「本地语义检索」。只会下载缺失或校验失败的文件。关键词搜索无需模型。",
             ))
+    }
+
+    fn save_service(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let value = |field: &Entity<InputState>| field.read(cx).value().to_string();
+        let online = Online {
+            enabled: false,
+            url: value(&self.service.url),
+            model: value(&self.service.model),
+            key: value(&self.service.key),
+        };
+        let result = self.core.save_online(online);
+        self.service.saved = result.is_ok();
+        self.error = result.err().unwrap_or_default();
+        if self.service.saved {
+            self.service.key.update(cx, |key, cx| {
+                key.set_value("", window, cx);
+                key.set_placeholder("密钥已保存，留空则不更改", window, cx);
+            });
+        }
+        self.reload(window, cx);
+    }
+
+    fn translation_settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let data = &self.data;
+        let models = data
+            .translators
+            .iter()
+            .map(|(direction, present)| {
+                format!(
+                    "{} {}",
+                    direction.label(),
+                    if *present { "已下载" } else { "未下载" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let offline = setting(
+            describe(
+                "离线翻译模型".into(),
+                format!("{models}。首次使用时询问下载，各约 45 MB。").into(),
+                cx,
+            ),
+            Button::new("translator-folder")
+                .outline()
+                .icon(Icon::FolderOpen)
+                .label("打开")
+                .disabled(!data.storage_available)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.act(Action::TranslatorFolder, window, cx);
+                })),
+            cx,
+        );
+        let text: SharedString = match (&data.service, data.online) {
+            (Some(host), true) => format!("识别出的文字会发送到 {host}，截图不会发送。").into(),
+            (Some(host), false) => format!("已关闭，不联网。开启后文字会发送到 {host}。").into(),
+            (None, _) => "默认只用离线翻译。先填写下方的服务，再开启。".into(),
+        };
+        let (switch, label) = self.toggle(
+            "online",
+            "使用在线翻译",
+            text,
+            data.online,
+            Action::Online,
+            cx,
+        );
+        let online = setting(
+            label,
+            switch.disabled(data.service.is_none() && !data.online),
+            cx,
+        );
+        let fields = v_flex()
+            .gap_1p5()
+            .child(div().line_height(relative(1.55)).child(
+                "支持兼容 OpenAI 对话接口的服务，费用由你的服务账号承担。密钥未加密保存在本机。",
+            ))
+            .child(Input::new(&self.service.url).id("service-url").small())
+            .child(Input::new(&self.service.model).id("service-model").small())
+            .child(Input::new(&self.service.key).id("service-key").small())
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("service-save")
+                            .small()
+                            .outline()
+                            .label("保存")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.save_service(window, cx);
+                            })),
+                    )
+                    .when(self.service.saved, |row| row.child("已保存")),
+            );
+        vec![
+            offline,
+            online,
+            disclosure(
+                "service",
+                "在线翻译服务",
+                self.service.open,
+                fields,
+                cx.listener(|this, _, _, cx| {
+                    this.service.open = !this.service.open;
+                    cx.notify();
+                }),
+            ),
+        ]
     }
 
     fn storage_settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -344,9 +492,10 @@ impl Panel {
             cx,
         );
         let muted = cx.theme().muted_foreground;
-        let keys: [String; 6] = [
+        let keys: [String; 7] = [
             format!("{} 历史", shortcut("V")),
             format!("{} 截图", shortcut("A")),
+            format!("{} 翻译", shortcut("F")),
             format!("{} 录屏", shortcut("R")),
             "↑↓ 选择".into(),
             "回车复制".into(),
@@ -368,6 +517,7 @@ impl Panel {
                     .child(login)
                     .child(remember)
                     .child(edit)
+                    .children(self.translation_settings(cx))
                     .children(cast)
                     .child(folder)
                     .children(self.storage_settings(cx))

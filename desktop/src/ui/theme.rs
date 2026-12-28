@@ -9,11 +9,13 @@ use std::{borrow::Cow, rc::Rc};
 icon_assets!(
     AppIcons,
     [
+        ArrowRightLeft,
         ArrowUpRight,
         Circle,
         CircleStop,
         ClipboardList,
         Crop,
+        Languages,
         Link2,
         Pencil,
         Power,
