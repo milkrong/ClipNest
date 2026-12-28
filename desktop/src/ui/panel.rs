@@ -7,6 +7,7 @@ use super::{
     Cancel, Confirm, Next, Previous,
 };
 use crate::{
+    cast::{self, Status},
     raster,
     search::{self, filter, kind_label, Category, Query},
     state::{Action, Event, Shared, Snapshot},
@@ -73,7 +74,7 @@ pub struct Panel {
     use_semantic: bool,
     ranked: Option<(Query, Vec<u64>)>,
     ranking: Option<Task<()>>,
-    error: String,
+    pub(super) error: String,
     thumbs: HashMap<u64, Arc<RenderImage>>,
     preview: Option<Preview>,
     picture: Rc<Cell<Bounds<Pixels>>>,
@@ -470,7 +471,7 @@ impl Panel {
         }
         let semantic = self.semantic();
         let has_query = !self.search.read(cx).value().is_empty();
-        let shortcut = shortcut("A");
+        let (keys, cast_keys) = (shortcut("A"), shortcut("R"));
         bar.child(
             Input::new(&self.search)
                 .id("search")
@@ -531,14 +532,36 @@ impl Panel {
                 .outline()
                 .icon(Icon::Scan)
                 .label("截图")
-                .child(hint(&shortcut, cx))
+                .child(hint(&keys, cx))
                 .tooltip(if self.data.demo {
                     "使用示例图片模拟截图".to_owned()
                 } else {
-                    format!("选区截图 {shortcut}")
+                    format!("选区截图 {keys}")
                 })
                 .on_click(cx.listener(|this, _, _, _| this.core.send(Event::Capture))),
         )
+        .child({
+            let casting = self.data.cast != Status::Idle;
+            Button::new("cast")
+                .secondary()
+                .outline()
+                .icon(if casting {
+                    Glyph::new(Icon::CircleStop).text_color(cx.theme().danger)
+                } else {
+                    Glyph::new(Icon::Video)
+                })
+                .accessibility_label(if casting { "停止录屏" } else { "录屏" })
+                .tooltip(format!(
+                    "{} {cast_keys}",
+                    if casting {
+                        "停止录屏"
+                    } else {
+                        "录屏，拖动框选或单击选择"
+                    }
+                ))
+                .disabled(self.data.cast == Status::Saving)
+                .on_click(cx.listener(|this, _, _, _| this.core.send(Event::Cast)))
+        })
         .child(
             Button::new("settings")
                 .ghost()
@@ -561,6 +584,47 @@ impl Panel {
                 this.act(Action::Dismiss, window, cx);
             }))
         }))
+    }
+
+    /// Offers the recording that was just saved.
+    fn saved(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let saved = self.data.saved.as_ref()?;
+        let button = |id, label, action| {
+            Button::new(id)
+                .small()
+                .outline()
+                .label(label)
+                .on_click(cx.listener(move |this, _, window, cx| this.act(action, window, cx)))
+        };
+        Some(
+            h_flex()
+                .id("saved")
+                .flex_none()
+                .px_2p5()
+                .py_1p5()
+                .gap_2()
+                .text_xs()
+                .bg(cx.theme().accent)
+                .text_color(cx.theme().accent_foreground)
+                .child(Glyph::new(Icon::Video).small())
+                .child(div().flex_1().min_w_0().truncate().child(format!(
+                    "录屏已保存 · {} · {}",
+                    cast::clock(saved.length),
+                    cast::size(saved.bytes)
+                )))
+                .child(button("play-cast", "播放", Action::PlayCast))
+                .child(button("reveal-cast", "打开位置", Action::RevealCast))
+                .child(
+                    Button::new("dismiss-cast")
+                        .ghost()
+                        .small()
+                        .icon(Icon::X)
+                        .tooltip("关闭提示")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.act(Action::Dismiss, window, cx);
+                        })),
+                ),
+        )
     }
 
     fn row(&self, entry: &Arc<Entry>, active: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1179,6 +1243,7 @@ impl Render for Panel {
             .on_action(cx.listener(|this, _: &Next, window, cx| this.step(1, window, cx)))
             .child(self.header(cx))
             .children(self.alert(cx))
+            .children(self.saved(cx))
             .child(match self.page {
                 Page::List => self.history(cx).into_any_element(),
                 Page::Settings => self.settings_page(cx).into_any_element(),

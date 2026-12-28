@@ -287,6 +287,45 @@ impl Panel {
             );
             setting(label, switch, cx)
         };
+        let cast = [
+            (
+                "system-sound",
+                "录屏包含系统声音",
+                "录下电脑正在播放的声音。",
+                data.sound.system,
+                Action::SystemSound as fn(bool) -> Action,
+            ),
+            (
+                "microphone",
+                "录屏包含麦克风",
+                "首次使用时，系统可能会询问权限。",
+                data.sound.microphone,
+                Action::Microphone,
+            ),
+        ]
+        .map(|(id, title, text, on, action)| {
+            let (switch, label) = self.toggle(id, title, text, on, action, cx);
+            setting(label, switch, cx)
+        });
+        let folder = setting(
+            describe(
+                "录屏文件夹".into(),
+                crate::cast::folder()
+                    .map(|dir| dir.display().to_string())
+                    .unwrap_or_else(|| "找不到视频文件夹".into())
+                    .into(),
+                cx,
+            ),
+            Button::new("cast-folder")
+                .outline()
+                .icon(Icon::FolderOpen)
+                .label("打开")
+                .disabled(data.demo)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.act(Action::CastFolder, window, cx);
+                })),
+            cx,
+        );
         let clear = setting(
             describe(
                 format!("历史记录 · {} / 50", data.items.len()).into(),
@@ -305,9 +344,10 @@ impl Panel {
             cx,
         );
         let muted = cx.theme().muted_foreground;
-        let keys = [
+        let keys: [String; 6] = [
             format!("{} 历史", shortcut("V")),
             format!("{} 截图", shortcut("A")),
+            format!("{} 录屏", shortcut("R")),
             "↑↓ 选择".into(),
             "回车复制".into(),
             format!("{} 粘贴", paste()),
@@ -328,6 +368,8 @@ impl Panel {
                     .child(login)
                     .child(remember)
                     .child(edit)
+                    .children(cast)
+                    .child(folder)
                     .children(self.storage_settings(cx))
                     .child(clear)
                     .child(self.update_row(cx))

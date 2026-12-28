@@ -1,7 +1,6 @@
-use crate::{
-    native,
-    state::{Model, Preferences},
-};
+#[cfg(any(target_os = "linux", all(target_os = "macos", feature = "smoke")))]
+use crate::native;
+use crate::state::{Model, Preferences};
 use clipnest::{
     history::{self, Content, History},
     memory,

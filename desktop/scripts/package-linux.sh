@@ -29,7 +29,7 @@ Section: utils
 Priority: optional
 Maintainer: ClipNest <clipnest@localhost>
 Depends: libgtk-3-0t64, libayatana-appindicator3-1, libfontconfig1, libfreetype6, libwayland-client0, libxcb-xkb1, libxkbcommon-x11-0, libegl1, libvulkan1, mesa-vulkan-drivers | vulkan-icd, xclip, maim, tesseract-ocr, tesseract-ocr-chi-sim, tesseract-ocr-eng
-Recommends: fonts-wqy-microhei | fonts-noto-cjk | fonts-wqy-zenhei
+Recommends: ffmpeg, fonts-wqy-microhei | fonts-noto-cjk | fonts-wqy-zenhei
 Description: ClipNest screenshot and clipboard history for X11
  Local-only clipboard history and optical character recognition.
 CONTROL

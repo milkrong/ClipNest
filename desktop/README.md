@@ -17,11 +17,12 @@ The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Si
 | --- | --- | --- |
 | Capture a region | Control + Option + A | Ctrl + Alt + A |
 | Toggle history | Control + Option + V | Ctrl + Alt + V |
+| Start or stop a screen recording | Control + Option + R | Ctrl + Alt + R |
 | Move through results | ↑ / ↓ | ↑ / ↓ |
 | Copy the selected item | Return | Enter |
 | Paste in another app | Command + V | Ctrl + V |
 
-Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
+Esc clears a search, backs out of settings, or hides the panel. Closing the window keeps ClipNest running. The menu bar or system tray icon opens history, and its menu offers capture, screen recording, pause or resume, and quit. Some Linux desktops show only the menu. Use the menu if another app owns a shortcut.
 
 ### Edit an image
 
@@ -38,6 +39,20 @@ Click the green button to copy the finished PNG. When recording is on, edits to 
 
 **Privacy.** Canceling a new capture discards the draft. Only the confirmed image reaches the clipboard and history. Editing a previous clip leaves that original and any existing MCP permission in place. Redacting the copy does not revoke access to the original.
 
+### Record the screen
+
+Press the recording shortcut or choose the camera button beside the capture button. Drag to record a region, or click to record the whole screen under the pointer. Press Esc or right-click to cancel. A small bar shows the elapsed time. Choose **停止** on the bar, press the shortcut again, or use the tray menu to finish. On Linux the bar stays hidden when a recording fills the screen, because it would appear in the picture. Use the shortcut or the tray menu there.
+
+- Recordings are MP4 files (H.264 at 30 frames per second, with AAC sound) in the `ClipNest` folder inside your videos folder. They never enter the clipboard history, and ClipNest never uploads or deletes them. The panel offers to play the last one or show it in its folder.
+- System sound and the microphone are off by default. Turn each on in settings. With both on, they are mixed into one track.
+- If ClipNest stops unexpectedly on Linux, the picture (`.画面.mkv`) and each sound (`.mka`) stay in the folder as separate playable files.
+
+| Platform | How it records | Limits |
+| --- | --- | --- |
+| macOS 15.4 or later | ScreenCaptureKit. The control bar and other ClipNest windows are left out. | Needs the screen recording permission, and the microphone permission when that switch is on. |
+| Windows 10 or 11 | GDI, WASAPI, and Media Foundation, which are part of Windows. N editions need the Media Feature Pack. | Protected video appears black. Large screens use more processor time. |
+| Linux X11 | FFmpeg with `x11grab` and PulseAudio or PipeWire. Install FFmpeg first. | Native Wayland windows cannot be recorded. |
+
 ### Settings
 
 Open the gear in the top right. The switches appear in this order.
@@ -47,6 +62,8 @@ Open the gear in the top right. The switches appear in this order.
 | Launch at login | Starts ClipNest in the menu bar or system tray with the panel hidden. Check the setting again after moving the app. |
 | Remember recording state | Restores the last active or paused state. If recording was active when you quit, new copies will be collected on the next launch. |
 | Open editor after capture | Enabled by default. Turn it off to copy new captures immediately. You can still edit images in history. |
+| Record system sound | Off by default. Adds what the computer plays to screen recordings. |
+| Record the microphone | Off by default. The system may ask for permission on first use. |
 | Save history locally | Writes existing and future clips, including original images, to an **unencrypted** SQLite database. |
 | Local semantic search | Appears after local storage is enabled. Downloads BAAI/bge-small-zh-v1.5 (about 96 MB) on first use. Expand **模型与离线安装** for the [offline instructions](Memory.md#files-and-offline-setup). |
 | Read-only MCP | Appears after local storage is enabled. Lets clients read text from individually approved clips. |
@@ -74,7 +91,7 @@ Use stable Rust 1.100 or later and the native build tools for your operating sys
 | --- | --- |
 | macOS | Apple Silicon with macOS 15.4 or later and Xcode with the macOS 15.4 SDK or later. Allow screen recording when prompted for the first capture. |
 | Windows | Windows 10 or 11 x64, MSVC build tools, Windows SDK, and CMake. Install the OCR language packs you need. |
-| Linux preview | X11 with a working Vulkan or OpenGL driver. Software rendering through Mesa also works. Building needs Clang, CMake, and the GTK 3, AppIndicator, Fontconfig, Wayland, X11-xcb, xkbcommon-x11, libxdo, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Under Wayland, the app uses XWayland when it is available. Some shortcuts and capture may not work there. |
+| Linux preview | X11 with a working Vulkan or OpenGL driver. Software rendering through Mesa also works. Building needs Clang, CMake, and the GTK 3, AppIndicator, Fontconfig, Wayland, X11-xcb, xkbcommon-x11, libxdo, and OpenSSL development packages. Install xclip, maim, Tesseract, and English and Simplified Chinese language data. Screen recording also needs FFmpeg. Install a Chinese font such as `fonts-wqy-microhei` for the interface and Chinese labels. Under Wayland, the app uses XWayland when it is available. Some shortcuts and capture may not work there. |
 
 ## Build from source
 
@@ -132,12 +149,23 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 | [Annotations](src/edit.rs) and [drawing](src/raster.rs) | Undo history and the shared renderer behind the preview and the exported PNG. |
 | [Entry point](src/main.rs) and [shell](src/shell/) | Shortcuts, single-instance behavior, tray, login item, and showing, hiding, or pinning the window. |
 | [State](src/state.rs) and [history](src/history.rs) | Recording, capture, preferences, deduplication, limits, and background OCR. |
+| [Screen recording](src/cast/) and [its bar](src/ui/bar.rs) | Region selection, one recorder per platform, the sound mixer, and the floating control. macOS records in [Cast.swift](Cast.swift). |
 | [Storage](src/memory.rs), [model](src/embedding.rs), and [server](src/bin/clipnest-mcp.rs) | Local persistence, vector search, and read-only access to shared text. |
 | [macOS](src/mac.rs) and [Swift bridge](Native.swift) | Pasteboard, capture, and Vision OCR. The build script links the shared Swift capture and image code. |
 | [Windows](src/win.rs) | Win32 selection overlay, GDI capture after confirmation, arboard, and Windows OCR. |
 | [Linux](src/linux.rs) | GTK clipboard events, xclip for UTF-8 text and PNG images, maim for capture, and Tesseract for OCR. |
 
 ## Verification
+
+### Screen recording (unreleased)
+
+Checked on December 25, 2026 with synthetic pictures and sounds.
+
+- **Linux.** A real window was driven on Ubuntu 24.04 x64 under Xvfb with virtual PulseAudio devices: dragging a region, clicking a whole screen on one or two monitors, the floating bar, canceling, very short recordings, a missing sound service, quitting while recording, and killing the app. Picture and sound stayed within about 40 ms. An app that plays with a buffer of about two seconds can lose up to 0.7 s of its sound at the start.
+- **Windows Server 2025 x64.** An automated test recorded the real desktop of a hosted machine, silently and with a virtual sound device, and the files were checked. Region selection, the bar, and the tray were not tried by hand.
+- **macOS 26 on Apple Silicon.** The same automated test recorded the real desktop of a hosted machine, silently and with a system sound track. Region selection, the bar, and permission prompts were not tried by hand.
+
+Still unverified: real sound hardware, high-density displays, native Wayland sessions, and the tray menu.
 
 ### Desktop 1.0.0
 

@@ -70,21 +70,30 @@ final class KeyPanel: NSPanel {
 
 final class Shade: NSView {
   var finish: ((CGRect?) -> Void)?
+  var hint = "拖动选区截图    ·    Esc 取消"
+  /// A click without a drag selects the whole screen.
+  var clickable = false
   private var start: CGPoint?
   private var selection: CGRect?
+  private var dragged = false
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
   override func mouseDown(with event: NSEvent) {
     start = convert(event.locationInWindow, from: nil)
+    dragged = false
   }
   override func mouseDragged(with event: NSEvent) {
     guard let start else { return }
-    selection = Selection.rect(start, convert(event.locationInWindow, from: nil), bounds: bounds)
+    let end = convert(event.locationInWindow, from: nil)
+    if abs(start.x - end.x) >= 2 || abs(start.y - end.y) >= 2 { dragged = true }
+    selection = Selection.rect(start, end, bounds: bounds)
     needsDisplay = true
   }
   override func mouseUp(with event: NSEvent) {
+    guard start != nil else { return }
     mouseDragged(with: event)
-    finish?(selection)
+    start = nil
+    finish?(selection ?? (clickable && !dragged ? bounds : nil))
   }
   override func rightMouseDown(with event: NSEvent) { finish?(nil) }
   override func draw(_ dirtyRect: NSRect) {
@@ -97,7 +106,7 @@ final class Shade: NSView {
       NSBezierPath(rect: r).stroke()
     }
     let title =
-      selection.map { "\(Int($0.width)) × \(Int($0.height)) pt" } ?? "拖动选区截图    ·    Esc 取消"
+      selection.map { "\(Int($0.width)) × \(Int($0.height)) pt" } ?? hint
     let label = NSAttributedString(
       string: title,
       attributes: [
@@ -118,6 +127,15 @@ final class Capture {
   private(set) var busy = false
   var completed: ((Payload?) -> Void)?
   var failed: ((String) -> Void)?
+  private var chosen: ((CGRect?) -> Void)?
+
+  /// Asks for an area to record instead of taking a screenshot.
+  func choose(_ done: @escaping (CGRect?) -> Void) {
+    guard !busy else { return }
+    chosen = done
+    begin()
+    if !busy { chosen = nil }
+  }
 
   func begin() {
     guard !busy else { return }
@@ -141,6 +159,10 @@ final class Capture {
       panel.animationBehavior = .none
       panel.isReleasedWhenClosed = false
       let shade = Shade(frame: CGRect(origin: .zero, size: frame.size))
+      if chosen != nil {
+        shade.hint = "拖动选择录屏区域    ·    单击录制整个屏幕    ·    Esc 取消"
+        shade.clickable = true
+      }
       shade.finish = { [weak self] r in
         self?.end(
           r.map { Selection.displayRect($0, screen: frame, primaryHeight: main.frame.height) })
@@ -162,6 +184,12 @@ final class Capture {
     guard !panels.isEmpty else { return }
     panels.forEach { $0.orderOut(nil) }
     panels.removeAll()
+    if let done = chosen {
+      chosen = nil
+      busy = false
+      done(rect)
+      return
+    }
     guard let rect else {
       busy = false
       completed?(nil)

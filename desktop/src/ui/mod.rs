@@ -1,4 +1,5 @@
 //! The interface. It reads snapshots of [`crate::state`] and requests actions.
+mod bar;
 mod editor;
 mod panel;
 mod settings;
@@ -6,6 +7,7 @@ mod settings;
 mod tests;
 mod theme;
 
+pub use bar::Bar;
 pub use panel::Panel;
 pub use theme::Icons;
 

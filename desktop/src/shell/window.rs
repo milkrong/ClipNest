@@ -2,7 +2,16 @@
 //! and closing one would drop its position and any unfinished edit.
 use gpui_kit::Window;
 
-pub use platform::{focused, hide, show};
+pub use platform::{float, focused, hide, show};
+
+/// Screen pixels per layout unit. macOS measures the screen in points.
+pub fn density(window: &Window) -> f32 {
+    if cfg!(target_os = "macos") {
+        1.
+    } else {
+        window.scale_factor()
+    }
+}
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -11,7 +20,8 @@ mod platform {
     use x11rb::{
         connection::Connection,
         protocol::xproto::{
-            AtomEnum, ConnectionExt as _, EventMask, PropMode, UnmapNotifyEvent, UNMAP_NOTIFY_EVENT,
+            AtomEnum, ConfigureWindowAux, ConnectionExt as _, EventMask, PropMode, StackMode,
+            UnmapNotifyEvent, UNMAP_NOTIFY_EVENT,
         },
         rust_connection::{ReplyError, RustConnection},
         wrapper::ConnectionExt as _,
@@ -108,6 +118,18 @@ mod platform {
         window.activate_window();
     }
 
+    /// Shows a small window above the others without taking the keyboard.
+    pub fn float(window: &mut Window, (x, y): (i32, i32)) {
+        with(window, |display, id| {
+            let place = ConfigureWindowAux::new()
+                .x(x)
+                .y(y)
+                .stack_mode(StackMode::ABOVE);
+            display.connection.configure_window(id, &place)?.check()?;
+            display.connection.map_window(id)?.check()
+        });
+    }
+
     pub fn hide(window: &mut Window) {
         if !with(window, |display, id| display.withdraw(id)) {
             // Wayland has no way to hide a window without closing it.
@@ -120,7 +142,8 @@ mod platform {
 mod platform {
     use super::*;
     use objc2::{rc::Retained, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSView, NSWindow};
+    use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSScreen, NSView, NSWindow};
+    use objc2_foundation::NSPoint;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     fn native(window: &Window) -> Option<Retained<NSWindow>> {
@@ -145,6 +168,22 @@ mod platform {
             native.makeKeyAndOrderFront(None);
         }
         window.activate_window();
+    }
+
+    /// Shows a small window above the others without taking the keyboard.
+    pub fn float(window: &mut Window, (x, y): (i32, i32)) {
+        let (Some(main), Some(native)) = (MainThreadMarker::new(), native(window)) else {
+            return;
+        };
+        let Some(primary) = NSScreen::screens(main).firstObject() else {
+            return;
+        };
+        // AppKit measures upwards from the bottom of the primary display.
+        let top = primary.frame().size.height - f64::from(y);
+        native.setFrameTopLeftPoint(NSPoint::new(f64::from(x), top));
+        // Hiding the app returns the keyboard to the one being recorded.
+        native.setCanHide(false);
+        native.orderFrontRegardless();
     }
 
     pub fn hide(window: &mut Window) {
@@ -202,6 +241,25 @@ mod platform {
             }
         }
         window.activate_window();
+    }
+
+    /// Shows a small window above the others without taking the keyboard.
+    /// Recordings leave it out.
+    pub fn float(window: &mut Window, (x, y): (i32, i32)) {
+        if let Some(hwnd) = native(window) {
+            unsafe {
+                let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+                let _ = SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    x,
+                    y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+        }
     }
 
     pub fn hide(window: &mut Window) {
