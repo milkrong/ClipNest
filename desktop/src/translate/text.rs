@@ -58,9 +58,10 @@ fn width(line: &str) -> usize {
 
 /// Splits "1. " or "• " from the rest of a list item.
 pub fn item(line: &str) -> (&str, &str) {
-    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let digit = |c: char| c.is_ascii_digit() || ('０'..='９').contains(&c);
+    let digits = line.len() - line.trim_start_matches(digit).len();
     let marks: &[char] = if digits > 0 {
-        &['.', '、', ')', '）']
+        &['.', '．', '、', ')', '）']
     } else {
         &['•', '·', '-', '*', '–', '—', '●', '○', '▪', '□', '■']
     };
@@ -69,7 +70,13 @@ pub fn item(line: &str) -> (&str, &str) {
     };
     let text = rest.trim_start();
     // A version such as 1.5 or an option such as -v is not a list item.
-    if text.len() == rest.len() && text.starts_with(|c: char| c.is_ascii()) {
+    let marker = &line[digits..line.len() - rest.len()];
+    let ambiguous = match marker {
+        "、" | "）" => false,
+        "." | "．" => text.starts_with(|c: char| c.is_ascii() || digit(c)),
+        _ => text.starts_with(|c: char| c.is_ascii()),
+    };
+    if text.len() == rest.len() && ambiguous {
         return ("", line);
     }
     line.split_at(line.len() - text.len())
@@ -138,7 +145,7 @@ pub fn chinese_punctuation(text: &str) -> String {
             '?' => '？',
             '!' => '！',
             _ => {
-                let gap = c == ' ' && before.is_some_and(|c| matches!(c, '。' | '！' | '？'));
+                let gap = c == ' ' && out.ends_with(['。', '！', '？']);
                 if !gap {
                     out.push(c);
                 }
@@ -187,6 +194,24 @@ mod tests {
             ),
             ["Every setting is explained in the documentation that ships with the app"]
         );
+    }
+
+    #[test]
+    fn chinese_list_items_stay_on_separate_lines() {
+        let lines = ["１．在设置页面打开剪贴板历史记录", "２．选择需要翻译的内容"];
+        assert_eq!(paragraphs(&lines.join("\n")), lines);
+        assert_eq!(item("１．保存"), ("１．", "保存"));
+        assert_eq!(item("2、Settings"), ("2、", "Settings"));
+        assert_eq!(item("３．１４"), ("", "３．１４"));
+    }
+
+    #[test]
+    fn converted_punctuation_drops_spaces_between_chinese_sentences() {
+        assert_eq!(
+            chinese_punctuation("完成! 继续吗? 请确认"),
+            "完成！继续吗？请确认"
+        );
+        assert_eq!(chinese_punctuation("Done! Next? Yes"), "Done! Next? Yes");
     }
 
     #[test]
