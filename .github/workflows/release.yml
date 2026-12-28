@@ -40,6 +40,8 @@ jobs:
             exit 1
           fi
           version=$(python3 desktop/scripts/release.py version "$REQUESTED_TAG")
+          python3 -B desktop/scripts/test_release.py
+          node --test site/*.test.mjs
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$REQUESTED_TAG" >> "$GITHUB_OUTPUT"
 
@@ -198,4 +200,4 @@ jobs:
             --notes-file ../desktop/RELEASE.md \
             "ClipNest-Desktop-${TAG#v}-macOS-arm64.zip" \
             "ClipNest-Desktop-${TAG#v}-Windows-x64.zip" \
-            "ClipNest-Desktop-${TAG#v}-Linux-arm64.deb" SHA256SUMS.txt
+            "ClipNest-Desktop-${TAG#v}-Linux-arm64.deb" SHA256SUMS.txt clipnest-site.json

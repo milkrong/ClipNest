@@ -47,14 +47,18 @@ if __name__ == "__main__":
         shutil.copyfile(ROOT / file, out / file)
     shutil.copyfile(DESKTOP / "Desktop.png", out / "desktop.png")
     shutil.copyfile(DESKTOP / "icons/128x128@2x.png", out / "icon.png")
+    placeholders = {key: value if key.startswith("model_") else "$" + key
+                    for key, value in fields.items()}
     for locale, lang in [("en", "en"), ("zh", "zh-CN")]:
         messages = json.loads((ROOT / f"{locale}.json").read_text(encoding="utf-8"))
-        copy = {key: Template(value).substitute(fields) for key, value in messages.items()}
+        copy = {key: Template(value).substitute(placeholders) for key, value in messages.items()}
         page = template.substitute(
-            fields, **copy, locale=locale, lang=lang,
+            placeholders, **copy, locale=locale, lang=lang,
             zh_current=' aria-current="page"' if locale == "zh" else "",
             en_current=' aria-current="page"' if locale == "en" else "",
         )
+        (out / f"{locale}.template.txt").write_text(page, encoding="utf-8")
+        page = Template(page).substitute(fields)
         (out / locale).mkdir(exist_ok=True)
         (out / locale / "index.html").write_text(page, encoding="utf-8")
     shutil.copyfile(out / "en/index.html", out / "index.html")
