@@ -1,4 +1,4 @@
-# ClipNest Desktop 1.0.0
+# ClipNest Desktop 1.1.0
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
@@ -179,11 +179,11 @@ CLIPNEST_TEST_XVFB=1 xvfb-run -a cargo test x11_roundtrip -- --ignored
 
 ## Verification
 
-### Screen translation (unreleased)
+### Screen translation (1.1.0)
 
 Checked on December 25, 2026. On Ubuntu 24.04 x64 under Xvfb, a real window was driven through capture, recognition, the model download, both directions, copying, and an online service simulated on the same machine, including its failure. Hosted macOS 26 and Windows Server 2025 machines recognized the same picture, downloaded the models, and translated it. No real online service was tried. Selecting text by hand on macOS and Windows is still unverified.
 
-### Screen recording (unreleased)
+### Screen recording (1.1.0)
 
 Checked on December 25, 2026 with synthetic pictures and sounds.
 
