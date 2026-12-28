@@ -1,6 +1,6 @@
 # ClipNest downloads
 
-This directory owns the static site at https://clipnest.cattenbox.com/. Run these commands from `site/` with Python 3, curl, Node.js 22 and Wrangler 4.
+This directory owns the download site at https://clipnest.cattenbox.com/. Run these commands from `site/` with Python 3, curl, Node.js 22 and Wrangler 4.
 
 ```sh
 python3 build.py
@@ -15,4 +15,6 @@ Both `/en/` and `/zh/` work without JavaScript. The root uses an English fallbac
 
 Use `wrangler dev --local` to preview. The verifier downloads the three packages linked in `dist/index.html` and checks the file signatures and SHA-256 sums without running them.
 
-After each desktop release, review the requirements and installation steps in both translation files against the release notes. Repeat the checks and publish with `wrangler deploy` in the Cloudflare account that owns cattenbox.com. Wrangler runs the build on every deployment. Publishing a GitHub release alone does not update the site or its `/version.json` feed. The desktop app checks this feed on request. Check the live version and all three download links before pointing the Cattenbox homepage at the site.
+The Worker reads `clipnest-site.json` only from GitHub Releases Latest. The stable publication job produces that file from the verified packages. The Worker accepts a stable version and three positive byte counts, builds fixed GitHub URLs, and renders both languages and `/version.json` without client scripting. It caches metadata for 60 seconds. If GitHub is unavailable or the metadata is invalid, it serves the snapshot bundled at deployment. Releases predating this mechanism (including v1.0.0) use that snapshot.
+
+The promotion workflow runs `python3 check-live.py X.Y.Z` against production. To update templates, requirements, screenshots or the fallback snapshot, review both translations, run the checks above, then use `wrangler deploy` in the account that owns cattenbox.com. Verify the live version again. Roll back a faulty site deployment with `wrangler rollback <previous-version-id>` after checking `wrangler deployments list`.

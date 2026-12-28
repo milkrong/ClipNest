@@ -1,0 +1,87 @@
+name: Promote desktop release
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEV_SHA: ${{ github.event.pull_request.head.sha }}
+      MAIN_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - name: Verify the merged tree and version
+        id: gate
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$MAIN_SHA"
+          if [[ "$(gh api "$repo/git/commits/$DEV_SHA" --jq .tree.sha)" != "$(git rev-parse HEAD^{tree})" ]]; then
+            echo "::error::Merge result differs from tested dev. Sync main into dev and test again."
+            exit 1
+          fi
+          version=$(python3 desktop/scripts/release.py version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          latest=$(gh api "$repo/releases/latest" --jq .tag_name)
+          if [[ "$latest" == "v$version" ]]; then
+            echo "::notice::v$version is already live. Increment the version on dev before the next release."
+            exit 0
+          fi
+          dpkg --compare-versions "$version" gt "${latest#v}"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Verify the successful dev run and its published packages
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run=$(gh api "$repo/actions/workflows/release.yml/runs?branch=dev&event=push&head_sha=$DEV_SHA&status=success" --jq '.workflow_runs[0].run_number // empty')
+          if [[ -z "$run" ]]; then
+            echo "::error::No successful dev build for $DEV_SHA. Wait for the prerelease and retry."
+            exit 1
+          fi
+          tag="dev-$VERSION-$run-${DEV_SHA:0:8}"
+          test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$DEV_SHA"
+          test "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = true
+          gh release download "$tag" --dir packages
+          python3 desktop/scripts/release.py promote packages "$run" "${DEV_SHA:0:8}"
+          node --test site/*.test.mjs
+      - name: Publish the same binaries from main
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$MAIN_SHA"
+          existing=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          test -z "$existing"
+          gh release create "v$VERSION" --target "$MAIN_SHA" --latest \
+            --title "ClipNest Desktop v$VERSION" --notes-file desktop/RELEASE.md \
+            packages/ClipNest-Desktop-* packages/SHA256SUMS.txt packages/clipnest-site.json
+      - name: Check live downloads and update feed
+        if: steps.gate.outputs.version != ''
+        run: python3 site/check-live.py "${{ steps.gate.outputs.version }}"

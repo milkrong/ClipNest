@@ -2,25 +2,26 @@
 
 [Latest downloads](https://github.com/milkrong/ClipNest/releases/latest) · [Desktop release workflow](https://github.com/milkrong/ClipNest/actions/workflows/release.yml)
 
-Pushes to `dev` publish [prereleases](https://github.com/milkrong/ClipNest/releases). Matching stable version tags publish stable releases. Other branch pushes and pull request events do not publish. Each release includes the app, the MCP helper for each platform, and a file named `SHA256SUMS.txt`. GitHub also provides source archives.
+Pushes to `dev` publish [prereleases](https://github.com/milkrong/ClipNest/releases). Merging a reviewed PR from the same repository’s `dev` branch into `main` publishes a new stable version and refreshes the download site. Direct branch pushes to `main` and other PRs do not trigger promotion. Each release includes the app, the MCP helper for each platform, and a file named `SHA256SUMS.txt`. GitHub also provides source archives.
 
 ## Test changes on dev
 
 1. Open feature and fix PRs against `dev`. For stacked PRs, target the dependency first and switch to `dev` when the dependency lands.
 2. Each merge or direct push to `dev` runs the three-platform build and tests. After verification the workflow publishes a prerelease tagged `dev-<version>-<run number>-<short SHA>` at the exact commit. Rerunning the same build does not replace a published release. A manual run with an empty tag only tests the build.
 3. Check the prerelease badge, commit, packages and checksums. Download names include `dev.<run number>.<short SHA>`. The application and Debian package keep the source version and share data with the stable app. Quit other copies and back up local data before testing. The stable download page and GitHub Latest stay on the stable release.
-4. Promote tested changes through a PR from `dev` to `main` when ready. Merging to `main` alone does not publish a stable release.
+4. Before merging a release PR, wait for the exact head commit’s dev prerelease and test its downloads. Keep `dev` up to date with `main` so the merged tree matches the tested tree.
 
 If a preview is faulty, use the latest stable download and revert the offending change through a PR to `dev`. To pause automatic publication, remove the `dev` push trigger on that branch. Leave the stable tag trigger in place.
 
 ## Prepare a stable version
 
-1. Use the same stable version number for the `clipnest` package in [Cargo.toml](../desktop/Cargo.toml). Run `cargo check --manifest-path desktop/Cargo.toml` to update [Cargo.lock](../desktop/Cargo.lock). Review and commit both files.
+1. On `dev`, increment the stable version number of the `clipnest` package in [Cargo.toml](../desktop/Cargo.toml). Run `cargo check --manifest-path desktop/Cargo.toml` to update [Cargo.lock](../desktop/Cargo.lock). Review and commit both files.
 2. Review the English [release notes](../desktop/RELEASE.md) and update the guides for changes in requirements or behavior. The workflow uses the notes at the tagged commit.
 3. Run the [desktop checks](../desktop/README.md#tests). With Python 3.11 or newer, run `python3 desktop/scripts/release.py version` at the repository root to verify that both files agree.
-4. Merge the reviewed version from `dev` into `main`. In **Actions → Desktop release → Run workflow**, leave **publish_tag** blank to test the build without creating a tag or a release.
+4. Merge the reviewed version from `dev` into `main` via a pull request. [Promote desktop release](../.github/workflows/promote.yml) checks the commit trees, successful dev run, prerelease tag and checksums before publishing the same binaries under stable filenames. The tag points to the merge result. Reusing the current version skips publication. Older versions and conflicting tags fail.
+5. The promotion checks the live update feed and all three download pages. If the site check fails after publication, fix the site and retry the original run. An existing release will not be replaced.
 
-## Publish
+## Manual recovery only
 
 From a clean, up-to-date checkout of the intended commit on `main`, run the following commands. Review the version and commit before pushing. Pushing the tag starts a public release.
 
@@ -52,4 +53,4 @@ The final job checks all three packages, computes SHA-256 digests, and runs the 
 
 ## Download page
 
-After publishing a stable release, [verify and redeploy the download page](../site/README.md). Check the package requirements against the release notes.
+Stable releases include `clipnest-site.json` with the version and three file sizes. The [download site](../site/README.md) reads it from GitHub Latest. A separate site deployment is needed for changes to text, templates, images, or the static fallback.
