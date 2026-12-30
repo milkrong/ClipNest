@@ -5,6 +5,7 @@ bin="${1:?provide the compiled clipnest executable}"
 out="${2:-.}"
 arch="$(dpkg --print-architecture)"
 version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$(dirname "$0")/../Cargo.toml" | head -1)"
+debian_version="${version/-alpha./~alpha.}"
 root="$(mktemp -d)"
 chmod 755 "$root"
 install -Dm755 "$bin" "$root/usr/bin/clipnest"
@@ -23,7 +24,7 @@ Terminal=false
 DESKTOP
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: clipnest-desktop
-Version: $version
+Version: $debian_version
 Architecture: $arch
 Section: utils
 Priority: optional

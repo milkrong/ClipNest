@@ -2,6 +2,8 @@
 mod cast;
 mod edit;
 mod editor;
+#[cfg(feature = "glass")]
+mod glass;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod native;
@@ -15,6 +17,7 @@ mod raster;
 mod search;
 mod semantic;
 mod shell;
+mod startup;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -45,6 +48,16 @@ const SHORTCUTS: [(&str, Event); 4] = [
 ];
 
 fn main() {
+    // Check before renderer, IPC, native services or persistent state access.
+    let args: Vec<_> = std::env::args().collect();
+    if args.iter().any(|a| a == "--startup-check") {
+        println!("{}", startup::report(&args));
+        return;
+    }
+    #[cfg(feature = "glass")]
+    if glass::child_entry() {
+        return;
+    }
     let demo = std::env::args().any(|a| a == "--demo");
     let login = std::env::args().any(|a| a == "--login");
     if !demo && instance::notify() {
@@ -53,7 +66,15 @@ fn main() {
     #[cfg(target_os = "linux")]
     let wayland = prefer_x11();
     let model = if demo {
-        state::demo().expect("the bundled sample is valid")
+        #[cfg(feature = "glass")]
+        let sample = if startup::glass_selected(&args) {
+            glass::demo_model()
+        } else {
+            state::demo()
+        };
+        #[cfg(not(feature = "glass"))]
+        let sample = state::demo();
+        sample.expect("the bundled sample is valid")
     } else {
         #[allow(unused_mut)]
         let mut model = state::restore();
@@ -107,11 +128,17 @@ struct Shell {
     bar: Option<AnyWindowHandle>,
     visible: bool,
     _shortcuts: Option<GlobalHotKeyManager>,
+    #[cfg(feature = "glass")]
+    glass: Option<glass::Bridge>,
+    #[cfg(feature = "glass")]
+    legacy_visible: bool,
 }
 
 fn start(mut model: Model, login: bool, cx: &mut App) {
     let demo = model.demo;
     let (events, inbox) = unbounded();
+    #[cfg(feature = "glass")]
+    let glass_events = events.clone();
     let sender = events.clone();
     // Linux starts counting clipboard changes with the tray, so it comes first.
     let tray = Tray::new(demo, move |event| {
@@ -175,6 +202,20 @@ fn start(mut model: Model, login: bool, cx: &mut App) {
             bar: None,
             visible: false,
             _shortcuts: shortcuts,
+            #[cfg(feature = "glass")]
+            legacy_visible: false,
+            #[cfg(feature = "glass")]
+            glass: if startup::glass_selected(&std::env::args().collect::<Vec<_>>()) {
+                match glass::Bridge::spawn(glass_events, demo) {
+                    Ok(bridge) => Some(bridge),
+                    Err(e) => {
+                        eprintln!("rust-glass 启动失败，使用原版界面：{e}");
+                        None
+                    }
+                }
+            } else {
+                None
+            },
         };
         shell.handle(Event::Changed, cx);
         if !login {
@@ -274,7 +315,74 @@ impl Shell {
 
     fn handle(&mut self, event: Event, cx: &mut AsyncApp) {
         match event {
+            #[cfg(feature = "glass")]
+            Event::Glass(command) => match command {
+                glass::Command::ResetDemo => {
+                    if self.core.lock().demo {
+                        if let Ok(model) = glass::demo_model() {
+                            *self.core.lock() = model;
+                            self.core.update();
+                        }
+                    }
+                }
+                glass::Command::RendererExited => {
+                    self.glass = None;
+                    if self.core.lock().demo {
+                        // Keep the isolated demo out of GPUI's unrestricted text fields.
+                        cx.update(|cx| cx.quit());
+                    } else {
+                        self.show_legacy(cx);
+                    }
+                }
+                glass::Command::CopyRange { id, start, end } => {
+                    if let Err(error) = glass::copy_range(&self.core, id, start, end) {
+                        self.core.lock().notice = error;
+                        self.core.update();
+                    }
+                }
+                glass::Command::Focus(focused) => {
+                    if let Some(glass) = &mut self.glass {
+                        glass.focused = focused;
+                    }
+                }
+                glass::Command::Share(id) => {
+                    self.show_legacy(cx);
+                    let panel = self.panel.clone();
+                    let _ = self.window.update(cx, |_, window, cx| {
+                        panel.update(cx, |p, cx| p.glass_share(id, window, cx))
+                    });
+                }
+                glass::Command::Action(action) => {
+                    if let Err(e) = self.core.perform(action) {
+                        self.core.lock().notice = e;
+                        self.core.update();
+                    }
+                }
+                glass::Command::Settings => {
+                    self.show_legacy(cx);
+                    let panel = self.panel.clone();
+                    let _ = self.window.update(cx, |_, window, cx| {
+                        panel.update(cx, |p, cx| p.glass_settings(window, cx))
+                    });
+                }
+                glass::Command::Capture => self.handle(Event::Capture, cx),
+                glass::Command::Translate => self.handle(Event::Translate, cx),
+                glass::Command::Cast => self.handle(Event::Cast, cx),
+                glass::Command::Hide => self.handle(Event::Hide, cx),
+                glass::Command::Quit => self.handle(Event::Quit, cx),
+                glass::Command::Legacy => self.show_legacy(cx),
+            },
             Event::Changed => {
+                #[cfg(feature = "glass")]
+                if let Some(glass) = &mut self.glass {
+                    glass.sync(&self.core);
+                    let data = self.core.snapshot();
+                    if !self.legacy_visible
+                        && (data.editing.is_some() || data.translation.is_some())
+                    {
+                        self.show_legacy(cx);
+                    }
+                }
                 self.tray.show(tray::State {
                     recording: self.core.recording(),
                     casting: self.core.lock().cast.status() != cast::Status::Idle,
@@ -285,6 +393,23 @@ impl Shell {
                 });
             }
             Event::Show => {
+                #[cfg(feature = "glass")]
+                if self.glass.is_some() {
+                    let data = self.core.snapshot();
+                    if data.editing.is_some() || data.translation.is_some() {
+                        self.show_legacy(cx);
+                        return;
+                    }
+                    self.legacy_visible = false;
+                }
+                #[cfg(feature = "glass")]
+                if let Some(glass) = &mut self.glass {
+                    glass.sync(&self.core);
+                    glass.visibility(true);
+                    self.visible = true;
+                    let _ = self.window.update(cx, |_, window, _| window::hide(window));
+                    return;
+                }
                 self.visible = true;
                 let panel = self.panel.clone();
                 let _ = self.window.update(cx, |_, window, cx| {
@@ -300,6 +425,18 @@ impl Shell {
             }
             Event::Panel => {
                 if self.core.selecting() {
+                    return;
+                }
+                #[cfg(feature = "glass")]
+                if let Some(glass) = &self.glass {
+                    self.handle(
+                        if self.visible && glass.focused {
+                            Event::Hide
+                        } else {
+                            Event::Show
+                        },
+                        cx,
+                    );
                     return;
                 }
                 let focused = self
@@ -345,7 +482,30 @@ impl Shell {
         }
     }
 
+    #[cfg(feature = "glass")]
+    fn show_legacy(&mut self, cx: &mut AsyncApp) {
+        self.legacy_visible = true;
+        if let Some(glass) = &mut self.glass {
+            glass.visibility(false);
+        }
+        self.visible = true;
+        let panel = self.panel.clone();
+        let _ = self.window.update(cx, |_, window, cx| {
+            window::show(window);
+            cx.activate(true);
+            panel.update(cx, |p, cx| p.opened(window, cx));
+        });
+    }
+
     fn hide(&mut self, cx: &mut AsyncApp) {
+        #[cfg(feature = "glass")]
+        {
+            self.legacy_visible = false;
+        }
+        #[cfg(feature = "glass")]
+        if let Some(glass) = &mut self.glass {
+            glass.visibility(false);
+        }
         self.visible = false;
         let _ = self.window.update(cx, |_, window, _| window::hide(window));
     }

@@ -2,6 +2,10 @@
 
 [Project overview](../README.md) · [Build from source](#build-from-source) · [Storage, semantic search, and MCP](Memory.md) · [Screenshot with sample data](Desktop.png)
 
+[rust-glass native UI preview](Glass.md): build with `--features glass`, then run `clipnest --glass --demo` with isolated sample data. The original GPUI entry remains the default.
+
+[1.1.1-alpha.1 glass prerelease changes and installation](RELEASE-glass-alpha.1.md): the macOS candidate is explicitly built with `glass-default` and opens real history on double-click. Ordinary builds and the Windows/Linux candidates retain GPUI; `--legacy` restores the original entry.
+
 ClipNest combines region capture, clipboard history, and optical character recognition (OCR) in a panel that opens with a keyboard shortcut. Type to filter the list on the left. The preview on the right shows the selected item and any text recognized in an image.
 
 The panel opens at 600 × 370 and can shrink to 460 × 300. It currently uses Simplified Chinese. This guide identifies controls by position and icon.

@@ -10,6 +10,14 @@ import release
 
 
 class PromotionTests(unittest.TestCase):
+    def test_prerelease_source_cannot_publish_stable_or_prerelease_v_tag(self):
+        if "-" not in release.version():
+            self.skipTest("stable source")
+        for tag in ["v1.1.1", "v" + release.version()]:
+            with self.assertRaisesRegex(SystemExit, "cannot publish a stable tag"):
+                release.version(tag)
+        self.assertEqual(release.debian_version(), release.version().replace("-alpha.", "~alpha."))
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

@@ -17,13 +17,20 @@ def version(tag=""):
     locked = tomllib.loads((DESKTOP / "Cargo.lock").read_text(encoding="utf-8"))["package"]
     package = cargo["version"]
     lock = next(p["version"] for p in locked if p["name"] == cargo["name"])
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", package):
-        raise SystemExit("Expected a stable MAJOR.MINOR.PATCH version.")
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-alpha\.[1-9][0-9]*)?", package):
+        raise SystemExit("Expected MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-alpha.N.")
     if package != lock:
         raise SystemExit("Cargo.toml and Cargo.lock must agree.")
+    if tag and "-" in package:
+        raise SystemExit("Prerelease source cannot publish a stable tag.")
     if tag and tag != "v" + package:
         raise SystemExit(f"Expected tag v{package}.")
     return package
+
+
+def debian_version():
+    # Debian sorts '~' before the eventual stable release.
+    return version().replace("-alpha.", "~alpha.")
 
 
 def windows(target, output):

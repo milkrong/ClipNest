@@ -26,6 +26,7 @@ pub struct State {
 struct Parts {
     icon: TrayIcon,
     cast: MenuItem,
+    demo: bool,
 }
 
 fn build(
@@ -35,7 +36,16 @@ fn build(
     let menu = Menu::new();
     let mut cast = None;
     for (id, label, event) in MENU {
-        let enabled = !(demo && matches!(event, Event::Capture | Event::Translate | Event::Cast));
+        let enabled = !(demo
+            && matches!(
+                event,
+                Event::Capture | Event::Translate | Event::Cast | Event::Toggle
+            ));
+        let label = if demo && event == Event::Toggle {
+            "隔离演示 · 未读取剪贴板"
+        } else {
+            label
+        };
         let item = MenuItem::with_id(id, label, enabled, None);
         menu.append(&item)?;
         if id == CAST {
@@ -69,11 +79,15 @@ fn build(
     Ok(Parts {
         icon: tray.build()?,
         cast: cast.expect("the menu has this item"),
+        demo,
     })
 }
 
 fn show_state(tray: &Parts, state: State) {
-    let _ = tray.icon.set_tooltip(Some(if state.casting {
+    let state = if tray.demo { State::default() } else { state };
+    let _ = tray.icon.set_tooltip(Some(if tray.demo {
+        "拾片 · 隔离演示（未读取系统剪贴板）"
+    } else if state.casting {
         "拾片 · 正在录屏"
     } else if state.recording {
         "拾片 · 记录中"

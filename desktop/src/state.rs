@@ -115,6 +115,8 @@ impl Model {
 /// What the desktop shell must do after the state changed. Sent to the main thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    #[cfg(feature = "glass")]
+    Glass(crate::glass::Command),
     Changed,
     Show,
     Hide,
@@ -130,7 +132,7 @@ pub enum Event {
 }
 
 /// Small state changes requested by the interface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Action {
     Toggle,
     Edit(u64),

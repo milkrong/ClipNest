@@ -1,5 +1,28 @@
 # Publishing ClipNest Desktop
 
+## Glass 1.1.1-alpha.1 candidate
+
+See the [user-facing bilingual changelog](../desktop/RELEASE-glass-alpha.1.md).
+The dedicated test branch uses a source prerelease version and manual dispatch
+with `glass_candidate=true` and empty `publish_tag`. It builds macOS with
+`glass-default` and Windows/Linux with the original UI, then verifies packages.
+It never creates a tag or release. The reviewed tag suggestion is
+`glass-1.1.1-alpha.1`, published manually as a GitHub prerelease with
+`--latest=false`; it does not match the `v*.*.*` stable push trigger. The version
+gate rejects prerelease versions for stable publication. Do not merge this
+candidate branch into dev/main as a promotion. No download-site manifest belongs
+in this prerelease. Stable update checks only read the stable site on user action.
+CI uses Rust 1.101.0, above the declared 1.100 minimum. The Debian package uses
+`1.1.1~alpha.1` so it sorts before 1.1.1; filenames keep `1.1.1-alpha.1`.
+
+For isolated verification of the actual macOS package, invoke its `clipnest`
+with `--startup-check` (no state or native service initialization) and then
+`--demo --glass-smoke --glass-check <temporary-output.json>` (sample data only).
+The first command reports the same renderer selector used by normal launch;
+the second exercises the actual host/Core/renderer child without accessing real
+history, preferences or system clipboard. Repeat the first check with `--legacy`
+to verify recovery. These checks neither install the app nor grant permissions.
+
 [Latest downloads](https://github.com/milkrong/ClipNest/releases/latest) · [Desktop release workflow](https://github.com/milkrong/ClipNest/actions/workflows/release.yml)
 
 Pushes to `dev` publish [prereleases](https://github.com/milkrong/ClipNest/releases). Merging a reviewed PR from the same repository’s `dev` branch into `main` publishes a new stable version and refreshes the download site. Direct branch pushes to `main` and other PRs do not trigger promotion. Each release includes the app, the MCP helper for each platform, and a file named `SHA256SUMS.txt`. GitHub also provides source archives.

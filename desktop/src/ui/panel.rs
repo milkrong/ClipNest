@@ -92,6 +92,14 @@ pub struct Panel {
 }
 
 impl Panel {
+    #[cfg(feature = "glass")]
+    pub fn glass_share(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.open(Page::Share(id), window, cx);
+    }
+    #[cfg(feature = "glass")]
+    pub fn glass_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open(Page::Settings, window, cx);
+    }
     pub fn new(core: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![

@@ -1,10 +1,15 @@
 [package]
 name = "clipnest"
-version = "1.1.0"
+version = "1.1.1-alpha.1"
 default-run = "clipnest"
 edition = "2021"
 rust-version = "1.100"
 description = "Region capture, clipboard history and OCR in one native panel"
+
+[[bin]]
+name = "clipnest-preview"
+path = "src/preview.rs"
+required-features = ["glass"]
 
 [dependencies]
 tempfile = "3.27"
@@ -30,6 +35,7 @@ base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Interface
+rust-glass = { version = "=0.5.1", optional = true }
 gpui-kit = "1.1.0"
 futures-channel = "0.3"
 futures-util = { version = "0.3", default-features = false }
@@ -68,6 +74,9 @@ winresource = "0.1"
 gpui-kit = { version = "1.1.0", features = ["test-support"] }
 
 [features]
+glass = ["dep:rust-glass"]
+# Candidate opt-in only. Ordinary builds retain the original UI.
+glass-default = ["glass"]
 # Lets a script drive the real window: https://gpui-kit.com/docs/driver
 driver = ["gpui-kit/driver"]
 # macOS: the Swift bridge uses a private pasteboard, for tests only
@@ -80,3 +89,7 @@ strip = "symbols"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# Upstream 0.5.1 plus an opt-out for native clipboard access in isolated demos.
+[patch.crates-io]
+rust-glass = { path = "vendor/rust-glass" }
