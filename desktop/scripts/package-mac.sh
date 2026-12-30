@@ -29,8 +29,8 @@ if [[ "${CLIPNEST_GLASS_CANDIDATE:-0}" == 1 ]]; then
   mkdir -p "$app/Contents/Resources/rust-glass-licenses"
   install -m644 vendor/rust-glass/LICENSE-MIT vendor/rust-glass/LICENSE-APACHE vendor/rust-glass/CLIPNEST-PATCH.md "$app/Contents/Resources/rust-glass-licenses/"
   # Explicit recovery after quitting every running copy. Never forces demo mode.
-  recovery="$app/Contents/MacOS/Start Original UI.command"
-  printf '%s\n' '#!/bin/bash' 'cd "$(dirname "$0")"' 'exec ./clipnest --legacy' > "$recovery"
+  recovery="$app/Contents/Resources/Start Original UI.command"
+  printf '%s\n' '#!/bin/bash' 'cd "$(dirname "$0")/../MacOS"' 'exec ./clipnest --legacy' > "$recovery"
   chmod 755 "$recovery"
 fi
 plutil -lint "$app/Contents/Info.plist"

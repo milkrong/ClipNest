@@ -25,7 +25,7 @@ macOS Apple 芯片版现在双击即可打开真正连接本地历史的玻璃�
 
 采集、联网、共享、登录启动的默认值不变；已有偏好仍会恢复，原先启用的采集可能随启动恢复。截图与录屏仅在用户主动操作后使用原有系统权限，不会自动授予权限。快捷键冲突可从托盘操作。关闭主窗会收起应用，要完全退出请用设置或托盘的退出。
 
-macOS 可在玻璃设置菜单选择“原版界面”；若渲染进程退出，会自动回到原界面。若需从启动恢复，先退出所有副本，在 Finder 右键应用选择“显示包内容”，打开 `Contents/MacOS/Start Original UI.command`；也可在终端运行应用内的 `clipnest --legacy`。该开关只作用于这次启动。回退正式版时先退出测试版，再从 [Latest](https://github.com/milkrong/ClipNest/releases/latest) 安装；需要恢复备份时应在所有副本退出后操作。
+macOS 可在玻璃设置菜单选择“原版界面”；若渲染进程退出，会自动回到原界面。若需从启动恢复，先退出所有副本，在 Finder 右键应用选择“显示包内容”，打开 `Contents/Resources/Start Original UI.command`；也可在终端运行应用内的 `clipnest --legacy`。该开关只作用于这次启动。回退正式版时先退出测试版，再从 [Latest](https://github.com/milkrong/ClipNest/releases/latest) 安装；需要恢复备份时应在所有副本退出后操作。
 
 ## 已知限制
 
@@ -42,4 +42,4 @@ The Apple Silicon macOS package opens the real glass history window on launch, u
 
 Use the platform downloads and SHA-256 checks above. Quit all copies and back up data/preferences first: this prerelease shares the stable app's identity and storage. Defaults and data formats are unchanged; existing capture preferences may resume. macOS is ad hoc signed and not notarized; Windows is unsigned. Linux uses Debian version `1.1.1~alpha.1`. macOS requires Apple Silicon and macOS 15.4+, Windows requires Windows 10/11 x64, and Linux requires ARM64 with X11 and the declared dependencies.
 
-Choose the original UI from glass settings, or quit all copies and open `Contents/MacOS/Start Original UI.command` inside the macOS bundle (`clipnest --legacy`). Renderer failure also restores the original window. Quit the test app before reinstalling stable from Latest. Closing the window hides the app; use Quit in settings or the tray to exit. No stable update feed or automatic installation is changed. Validation uses synthetic data; real clipboard/permissions and manual Windows/Linux desktop acceptance remain unverified.
+Choose the original UI from glass settings, or quit all copies and open `Contents/Resources/Start Original UI.command` inside the macOS bundle (`clipnest --legacy`). Renderer failure also restores the original window. Quit the test app before reinstalling stable from Latest. Closing the window hides the app; use Quit in settings or the tray to exit. No stable update feed or automatic installation is changed. Validation uses synthetic data; real clipboard/permissions and manual Windows/Linux desktop acceptance remain unverified.
