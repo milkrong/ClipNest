@@ -240,7 +240,7 @@ unsafe fn pixels(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
     if !ok {
         return Err("截取选区失败".into());
     }
-    for pixel in buf.chunks_exact_mut(4) {
+    for pixel in buf.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         pixel[3] = 255;
     }

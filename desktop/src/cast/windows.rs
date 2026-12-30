@@ -320,8 +320,11 @@ impl Source {
                 self.capture
                     .GetBuffer(&mut data, &mut count, &mut flags, None, Some(&mut time))?;
                 let has = |flag: _AUDCLNT_BUFFERFLAGS| flags & flag.0 as u32 != 0;
-                let at = (!has(AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR))
-                    .then(|| (time as i64 - start) * i64::from(RATE) / SECOND);
+                let at = if has(AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) {
+                    None
+                } else {
+                    Some((time as i64 - start) * i64::from(RATE) / SECOND)
+                };
                 if has(AUDCLNT_BUFFERFLAGS_SILENT) || data.is_null() {
                     mixer.push(track, at, std::iter::repeat_n([0.; 2], count as usize));
                 } else {
